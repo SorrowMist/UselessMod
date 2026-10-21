@@ -210,6 +210,20 @@ public final class OmniversalMoldHubBlockEntity extends BlockEntity implements M
         }
     }
 
+    /** True when this hub's persisted link belongs to the given core. */
+    public boolean isLinkedToController(BlockPos controllerPos) {
+        return Objects.equals(this.controllerPos, controllerPos);
+    }
+
+    /**
+     * 模具集散中心不可共用：只要仍归属于另一个成型核心即视为被占用。
+     * 陈旧或已失效的链接不算占用，便于旧结构破坏后由新结构重新认领。
+     */
+    public boolean isClaimedByOtherController(BlockPos controllerPos) {
+        MultiblockAlloyFurnaceCoreBlockEntity controller = getController();
+        return controller != null && !controller.getBlockPos().equals(controllerPos);
+    }
+
     @Nullable
     public MultiblockAlloyFurnaceCoreBlockEntity getController() {
         if (unloading || isRemoved() || level == null || controllerPos == null

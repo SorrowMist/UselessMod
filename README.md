@@ -46,6 +46,10 @@ and the ritual-satchel tool bridge are now included for the audited native relea
 Back up saves before upgrading: existing multiblocks need maintenance and muffler
 parts. Both sides must use the same build (`17-migration-3` network protocol).
 
+Picking up an Omniversal Furnace Casing unlocks the maintenance and muffler hatch
+recipes, including in worlds that enable `doLimitedCrafting`. The maintenance
+hatch takes the Endless Beef Multi-tool in Mallet mode and returns the tool.
+
 Productive Bees supports static centrifuge recipes only. Extra Delight uses an
 **unofficial Forge port**. Data Energistics and integrations without a compatible
 Forge release or native machine remain excluded. Runtime dependencies are selected

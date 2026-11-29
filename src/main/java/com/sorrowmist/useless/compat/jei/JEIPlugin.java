@@ -313,11 +313,14 @@ public final class JEIPlugin implements IModPlugin {
      * and encode a normal AE2 processing pattern for this category.
      */
     private static void registerTianshuTransferHandlers(IRecipeTransferRegistration registration) {
-        if (!ModList.get().isLoaded("ae2lt")) return;
+        ModList mods = ModList.get();
+        if (!mods.isLoaded("ae2lt")) return;
         registerReflectiveTransferHandler(registration,
                 "com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu");
-        registerReflectiveTransferHandler(registration,
-                "com.moakiee.ae2lt.menu.TianshuWirelessPatternEncodingTermMenu");
+        if (mods.isLoaded("ae2wtlib")) {
+            registerReflectiveTransferHandler(registration,
+                    "com.moakiee.ae2lt.menu.TianshuWirelessPatternEncodingTermMenu");
+        }
     }
 
     @SuppressWarnings("unchecked")

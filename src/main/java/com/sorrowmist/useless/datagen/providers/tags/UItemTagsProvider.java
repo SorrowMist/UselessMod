@@ -15,6 +15,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 public class UItemTagsProvider extends ItemTagsProvider {
@@ -37,6 +38,11 @@ public class UItemTagsProvider extends ItemTagsProvider {
     }
 
     private void addUselessModTags() {
+        for (String path : List.of("useless_compact_c9", "useless_compact_f9", "useless_compact_l9")) {
+            ResourceLocation id = UselessMod.id(path);
+            this.tag(ItemTags.create(id)).addOptional(id);
+        }
+
         // 塑料方块物品标签：供「任意塑料方块 → 温度调节器」配方引用。
         // 注意：不能直接 copy 方块总标签——它只引用四个分类标签，而分类标签没有对应的物品标签；
         // 这里直接把全部塑料方块物品平铺进来。

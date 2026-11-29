@@ -2031,8 +2031,6 @@ public final class AdvancedAlloyFurnaceAeManager {
         }
         this.patterns.clear();
         if (!this.owner.canPublishPatterns()) {
-            OmniversalPatternWarnings.notPublished("alloy furnace " + this.owner.getBlockPos(), "<all>",
-                    "this machine cannot publish patterns yet");
             return;
         }
 

@@ -101,6 +101,7 @@ class NativeChemicalEmiTransferTest {
         @SuppressWarnings("unchecked") var helper = (IIngredientHelper<NativeChemical>) mock(IIngredientHelper.class);
         @SuppressWarnings("unchecked") var renderer = (IIngredientRenderer<NativeChemical>) mock(IIngredientRenderer.class);
         when(runtime.getIngredientManager()).thenReturn(manager);
+        when(manager.getRegisteredIngredientTypes()).thenReturn(List.of(TYPE));
         when(manager.getIngredientHelper(TYPE)).thenReturn(helper);
         when(manager.getIngredientRenderer(TYPE)).thenReturn(renderer);
         when(helper.getUniqueId(any(NativeChemical.class), any())).thenReturn("infusion:mekanism:carbon");
@@ -123,6 +124,7 @@ class NativeChemicalEmiTransferTest {
         @SuppressWarnings("unchecked") var helper = (IIngredientHelper<NativeChemical>) mock(IIngredientHelper.class);
         @SuppressWarnings("unchecked") var renderer = (IIngredientRenderer<NativeChemical>) mock(IIngredientRenderer.class);
         when(runtime.getIngredientManager()).thenReturn(manager);
+        when(manager.getRegisteredIngredientTypes()).thenReturn(List.of(TYPE));
         when(manager.getIngredientHelper(TYPE)).thenReturn(helper);
         when(manager.getIngredientRenderer(TYPE)).thenReturn(renderer);
         when(manager.createTypedIngredient(eq(TYPE), any(NativeChemical.class))).thenAnswer(invocation -> {

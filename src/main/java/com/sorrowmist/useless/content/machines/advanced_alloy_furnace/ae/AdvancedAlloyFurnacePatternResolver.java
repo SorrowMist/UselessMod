@@ -67,10 +67,7 @@ public final class AdvancedAlloyFurnacePatternResolver {
             try {
                 return OmniversalPatternDetails.decode(definition, level);
             } catch (RuntimeException exception) {
-                RateLimitedLogger.warn(LOGGER, "Ignoring invalid omniversal pattern (recipe={}, fingerprint={})",
-                        data == null ? "<missing>" : data.recipeId(),
-                        data == null ? "<missing>" : data.recipeFingerprint(),
-                        exception);
+                OmniversalPatternWarnings.decodeFailed(definition, data, exception);
                 return null;
             }
         }

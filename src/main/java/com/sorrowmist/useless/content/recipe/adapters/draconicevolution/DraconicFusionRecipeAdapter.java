@@ -117,11 +117,6 @@ public final class DraconicFusionRecipeAdapter implements IRecipeAdapter<IFusion
                 converted.add(createRecipe(holder, source, data));
             }
         }
-
-        if (converted.isEmpty()) {
-            RateLimitedLogger.warn(LOGGER, "Skipping dynamic Draconic Evolution fusion recipe without a valid catalyst result: {}",
-                    holder.id());
-        }
         return converted;
     }
 

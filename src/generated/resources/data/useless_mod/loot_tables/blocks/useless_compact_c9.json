@@ -10,7 +10,8 @@
       ],
       "entries": [
         {
-          "type": "minecraft:item",
+          "type": "minecraft:tag",
+          "expand": false,
           "name": "useless_mod:useless_compact_c9"
         }
       ],

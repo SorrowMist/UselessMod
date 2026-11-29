@@ -357,11 +357,16 @@ public record AdvancedAlloyFurnaceRecipe(
 
     @Override
     public @NotNull RecipeSerializer<?> getSerializer() {
-        return AdvancedAlloyFurnaceRecipeSerializer.INSTANCE; // 替换成你实际的注册对象
+        return AdvancedAlloyFurnaceRecipeSerializer.INSTANCE;
     }
 
     @Override
     public RecipeType<?> getType() {
-        return TYPE; // 替换成你实际的注册对象
+        return TYPE;
+    }
+
+    @Override
+    public boolean isSpecial() {
+        return true;
     }
 }

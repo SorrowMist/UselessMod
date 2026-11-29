@@ -21,6 +21,7 @@ public class ConfigManager {
     private static final ForgeConfigSpec.BooleanValue ENABLE_BOTANY_POT_RENDERING;
     // 造化杖连点模式：每个客户端 tick 触发多少次右键（客户端行为，放 CLIENT 配置）
     private static final ForgeConfigSpec.IntValue BEEF_AUTOCLICK_CLICKS_PER_TICK;
+    private static final ForgeConfigSpec.BooleanValue BEEF_CANCEL_FLIGHT_INERTIA;
     private static final ForgeConfigSpec.BooleanValue ENABLE_UPDATE_CHECKER;
 
     // 矩阵样板数量配置
@@ -84,6 +85,7 @@ public class ConfigManager {
     private static final ForgeConfigSpec.IntValue TIME_MULTIPLIER;
     private static final ForgeConfigSpec.IntValue ELECTRICITY_MULTIPLIER;
     private static final ForgeConfigSpec.IntValue CAPACITY_MULTIPLIER;
+    private static final ForgeConfigSpec.BooleanValue ENABLE_UPGRADE_COUNT_MODIFICATION;
     private static final ForgeConfigSpec.IntValue MAX_UPGRADE;
 
     // 万象炉从AE网络抽取能量配置
@@ -175,6 +177,7 @@ public class ConfigManager {
     private static final ForgeConfigSpec.BooleanValue ENABLE_ASTRAL_SORCERY_RECIPE_CONVERSION;
     private static final ForgeConfigSpec.BooleanValue ENABLE_BOTANY_POTS_RECIPE_CONVERSION;
     private static final ForgeConfigSpec.BooleanValue ENABLE_EX_DEORUM_RECIPE_CONVERSION;
+    private static final ForgeConfigSpec.BooleanValue ENABLE_ANVILCRAFT_RECIPE_CONVERSION;
     private static final ForgeConfigSpec.BooleanValue ENABLE_JUSTDIRETHINGS_RECIPE_CONVERSION;
     private static final ForgeConfigSpec.BooleanValue ENABLE_JDTE_RECIPE_CONVERSION;
     private static final Map<String, ForgeConfigSpec.BooleanValue> RECIPE_CONVERSION_OPTIONS;
@@ -246,13 +249,17 @@ public class ConfigManager {
                 .translation("useless_mod.configuration.enable_update_checker")
                 .define("enable_update_checker", true);
         CLIENT_BUILDER.pop();
-        CLIENT_BUILDER.push("beef_tool");
+        CLIENT_BUILDER.translation("useless_mod.configuration.beef_tool").push("beef_tool");
         BEEF_AUTOCLICK_CLICKS_PER_TICK = CLIENT_BUILDER
                 .comment("造化杖连点模式每个客户端 tick 触发多少次右键",
                         "调大 = 更快（默认 4 约等于 80 次/秒），调小 = 降低服务端压力",
                         "仅在客户端生效，无需服务端同意")
                 .translation("useless_mod.configuration.beef_autoclick_clicks_per_tick")
                 .defineInRange("beef_autoclick_clicks_per_tick", 4, 1, 20);
+        BEEF_CANCEL_FLIGHT_INERTIA = CLIENT_BUILDER
+                .comment("Brake horizontal drift without movement input during staff-granted flight only.")
+                .translation("useless_mod.configuration.beef_cancel_flight_inertia")
+                .define("cancel_flight_inertia", true);
         CLIENT_BUILDER.pop();
 
         SERVER_BUILDER.translation("useless_mod.configuration.omniversal_multiblock_alloy_furnace")
@@ -592,7 +599,7 @@ public class ConfigManager {
         SERVER_BUILDER.push("mekanism_upgrade");
         TIME_MULTIPLIER = SERVER_BUILDER
                 .comment("速度升级增强倍率")
-                .defineInRange("time_multiplier", 1, 1, Integer.MAX_VALUE);
+                .defineInRange("time_multiplier", 10, 1, Integer.MAX_VALUE);
 
         ELECTRICITY_MULTIPLIER = SERVER_BUILDER
                 .comment("能量升级节电增强倍率")
@@ -602,8 +609,13 @@ public class ConfigManager {
                 .comment("能量升级储电增强倍率")
                 .defineInRange("capacity_multiplier", 1, 1, Integer.MAX_VALUE);
 
+        ENABLE_UPGRADE_COUNT_MODIFICATION = SERVER_BUILDER
+                .comment("Override Mekanism's native speed and energy upgrade count limits.")
+                .translation("useless_mod.configuration.enable_upgrade_count_modification")
+                .define("enable_upgrade_count_modification", true);
+
         MAX_UPGRADE = SERVER_BUILDER
-                .comment("机器可接受的最大速度/能量升级数量, 重启游戏生效")
+                .comment("速度/能量升级数量上限，仅启用数量修改时生效")
                 .defineInRange("max_upgrade", 16, 1, 64);
         SERVER_BUILDER.pop();
 
@@ -786,6 +798,8 @@ public class ConfigManager {
                 "enable_botany_pots_recipe_conversion", true);
         ENABLE_EX_DEORUM_RECIPE_CONVERSION = defineRecipeConversionOption(
                 "enable_exdeorum_recipe_conversion", true);
+        ENABLE_ANVILCRAFT_RECIPE_CONVERSION = defineRecipeConversionOption(
+                "enable_anvilcraft_recipe_conversion", true);
         ENABLE_AVARITIA_RECIPE_CONVERSION = defineRecipeConversionOption(
                 "enable_avaritia_recipe_conversion", true);
         ENABLE_BIG_REACTORS_RECIPE_CONVERSION = defineRecipeConversionOption(
@@ -864,6 +878,7 @@ public class ConfigManager {
                 Map.entry("bigreactors", ENABLE_BIG_REACTORS_RECIPE_CONVERSION),
                 Map.entry("botanypots", ENABLE_BOTANY_POTS_RECIPE_CONVERSION),
                 Map.entry("exdeorum", ENABLE_EX_DEORUM_RECIPE_CONVERSION),
+                Map.entry("anvilcraft", ENABLE_ANVILCRAFT_RECIPE_CONVERSION),
                 Map.entry("brewinandchewin", ENABLE_BREWIN_AND_CHEWIN_RECIPE_CONVERSION),
                 Map.entry("casualnessdelight", ENABLE_CASUALNESS_DELIGHT_RECIPE_CONVERSION),
                 Map.entry("casualness_delight", ENABLE_CASUALNESS_DELIGHT_RECIPE_CONVERSION),
@@ -1052,17 +1067,17 @@ public class ConfigManager {
         return getConfigValue(CAPACITY_MULTIPLIER);
     }
 
+    public static boolean isUpgradeCountModificationEnabled() {
+        return getConfigValue(ENABLE_UPGRADE_COUNT_MODIFICATION);
+    }
+
     public static int getMaxUpgrade() {
         return getConfigValue(MAX_UPGRADE);
     }
 
     /** Returns the loaded max_upgrade, or null while the server config is not available yet. */
     public static Integer getLoadedMaxUpgrade() {
-        try {
-            return MAX_UPGRADE.get();
-        } catch (IllegalStateException | NullPointerException ignored) {
-            return null;
-        }
+        return SERVER_SPEC.isLoaded() ? MAX_UPGRADE.get() : null;
     }
 
     // 万象炉AE网络抽电配置
@@ -1321,6 +1336,15 @@ public class ConfigManager {
     // 造化杖连点模式：每个客户端 tick 触发多少次右键
     public static int getBeefAutoClickClicksPerTick() {
         return getConfigValue(BEEF_AUTOCLICK_CLICKS_PER_TICK);
+    }
+
+    public static boolean isBeefFlightInertiaCancellationEnabled() {
+        return getConfigValue(BEEF_CANCEL_FLIGHT_INERTIA);
+    }
+
+    public static void setBeefFlightInertiaCancellationEnabled(boolean enabled) {
+        BEEF_CANCEL_FLIGHT_INERTIA.set(enabled);
+        CLIENT_SPEC.save();
     }
 
     public static double getBeefToolEntityInteractionRange() {

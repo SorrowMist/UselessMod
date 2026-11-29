@@ -25,7 +25,7 @@ public final class ArsCreatureTimeCompatLoader {
     private ArsCreatureTimeCompatLoader() {
     }
 
-    /** 生物加速桥；未加载 Ars Nouveau 或初始化失败时为 {@code null}。 */
+    /** Ars Nouveau 兼容桥；未加载该模组或初始化失败时为 {@code null}。 */
     private static ArsCreatureTimeBridge bridge() {
         if (!initialized) {
             initialized = true;
@@ -62,6 +62,20 @@ public final class ArsCreatureTimeCompatLoader {
             bridge = null;
             RateLimitedLogger.error(UselessMod.LOGGER,
                     "Disabling the Ars Nouveau creature time bridge after a linkage failure", error);
+        }
+    }
+
+    public static void prepareForForceKill(LivingEntity target) {
+        ArsCreatureTimeBridge resolved = bridge();
+        if (resolved == null) {
+            return;
+        }
+        try {
+            resolved.prepareForForceKill(target);
+        } catch (LinkageError error) {
+            bridge = null;
+            RateLimitedLogger.error(UselessMod.LOGGER,
+                    "Disabling the Ars Nouveau creature time bridge after a force-kill linkage failure", error);
         }
     }
 }

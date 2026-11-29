@@ -60,12 +60,8 @@ class DependencyMetadataTest {
                     assertTrue(range.containsVersion(new DefaultArtifactVersion(version)), id + " " + version + " outside " + spec);
                     assertTrue(range.getRestrictions().stream().allMatch(r -> r.getLowerBound() != null),
                             "Missing minimum version: " + id);
-                    if (id.equals("neoecoae")) {
-                        assertEquals("[20.5.0,)", spec, "NeoECO accepts 20.5.0 and later versions");
-                    } else {
-                        assertTrue(range.getRestrictions().stream().allMatch(r -> r.getUpperBound() != null),
-                                "Unbounded API line: " + id);
-                    }
+                    assertTrue(range.getRestrictions().stream().allMatch(r -> r.getUpperBound() != null),
+                            "Unbounded API line: " + id);
                     assertEquals(id.equals("ae2"), requirement.<Boolean>get("mandatory"), id);
                     checked.add(id);
                 }
@@ -73,7 +69,7 @@ class DependencyMetadataTest {
         }
         assertTrue(checked.size() >= 48, "The complete baseline compile classpath must be inspected");
         assertTrue(checked.containsAll(Set.of("ae2", "extendedae_plus", "farmersdelight",
-                "youkaishomecoming", "ars_nouveau", "mysticalagriculture")),
+                "youkaishomecoming", "ars_nouveau", "mysticalagriculture", "neoecoae", "anvilcraft", "ae2lt")),
                 "New native integrations must also be present in the metadata audit");
     }
 
@@ -96,12 +92,12 @@ class DependencyMetadataTest {
         assertFalse(requirements.get("create").<Boolean>get("mandatory"));
     }
 
-    @Test void neoEcoRequires2050AndAllowsLaterVersions() throws Exception {
+    @Test void neoEcoRequiresTheNativeDispatchApiOnForge() throws Exception {
         var range = VersionRange.createFromVersionSpec(requirements().get("neoecoae").get("versionRange"));
-        for (String version : List.of("20.5.0", "20.5.1", "20.6.0", "21.0.0")) {
+        for (String version : List.of("20.5.10", "20.5.11", "20.6.0")) {
             assertTrue(range.containsVersion(new DefaultArtifactVersion(version)), version);
         }
-        for (String version : List.of("20.4.2", "20.4.99", "20.5.0-beta.1")) {
+        for (String version : List.of("20.4.99", "20.5.0", "20.5.9", "21.0.0")) {
             assertFalse(range.containsVersion(new DefaultArtifactVersion(version)), version);
         }
     }

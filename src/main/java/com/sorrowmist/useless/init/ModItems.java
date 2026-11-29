@@ -13,9 +13,15 @@ import com.sorrowmist.useless.content.items.IngotItem;
 import com.sorrowmist.useless.content.items.MultiblockAlloyFurnaceCoreBlockItem;
 import com.sorrowmist.useless.content.items.OmniversalPatternConverterItem;
 import com.sorrowmist.useless.content.items.RitualBlueprintItem;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 import net.minecraftforge.fml.ModList;
 import com.sorrowmist.useless.compat.forge1201.registry.DeferredItem;
 import com.sorrowmist.useless.compat.forge1201.registry.DeferredRegister;
@@ -217,7 +223,14 @@ public final class ModItems {
     // 温度调节器方块物品
     public static final DeferredItem<BlockItem> TEMPERATURE_REGULATOR = registerAndAdd(
             "temperature_regulator",
-            () -> new BlockItem(ModBlocks.TEMPERATURE_REGULATOR.get(), new Item.Properties())
+            () -> new BlockItem(ModBlocks.TEMPERATURE_REGULATOR.get(), new Item.Properties()) {
+                @Override
+                public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip,
+                                            TooltipFlag flags) {
+                    tooltip.add(Component.translatable("tooltip.useless_mod.temperature_regulator")
+                            .withStyle(ChatFormatting.GRAY));
+                }
+            }
     );
     static final DeferredItem<BlockItem> ORE_GENERATOR_BLOCK = registerAndAdd(
             "ore_generator_block",
@@ -231,6 +244,9 @@ public final class ModItems {
             "supervisor",
             () -> new BlockItem(ModBlocks.SUPERVISOR.get(), new Item.Properties())
     );
+    public static final DeferredItem<BlockItem> CREATOR_DOLL_BLOCK = registerAndAdd(
+            "creator_doll_block",
+            () -> new BlockItem(ModBlocks.CREATOR_DOLL_BLOCK.get(), new Item.Properties()));
     public static final DeferredItem<BlockItem> MULTIBLOCK_ALLOY_FURNACE_CORE = registerAndAdd(
             "multiblock_alloy_furnace_core",
             () -> new MultiblockAlloyFurnaceCoreBlockItem(

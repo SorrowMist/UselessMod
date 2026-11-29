@@ -11,13 +11,16 @@ import appeng.api.orientation.BlockOrientation;
 import appeng.api.stacks.AEItemKey;
 import cn.dancingsnow.neoecoae.api.ECOPatternInsertionResult;
 import cn.dancingsnow.neoecoae.api.ECOPreparedPattern;
+import cn.dancingsnow.neoecoae.api.IECOPatternStorageService;
 import appeng.api.stacks.KeyCounter;
 import cn.dancingsnow.neoecoae.blocks.entity.ECOMachineInterfaceBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingPatternBusBlockEntity;
+import cn.dancingsnow.neoecoae.grid.NEMachineLookup;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NECraftingCluster;
 import cn.dancingsnow.neoecoae.util.PatternSearchKeywords;
 import com.sorrowmist.useless.compat.neoecoae.compact.NeoEcoCompactRegistry;
 import com.sorrowmist.useless.compat.neoecoae.compact.provider.CombinedPatternInventory;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
@@ -30,7 +33,6 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 /**
@@ -55,6 +57,8 @@ public class ExposedPatternBusBlockEntity extends ECOCraftingPatternBusBlockEnti
     private int[] busRevisions = new int[0];
     private int[] busSlotCounts = new int[0];
     private long[] busAuxiliaryRevisions = new long[0];
+    private int observedContentRevision;
+    private long terminalLayoutRevision;
     @Nullable
     private InternalInventory combinedTerminalInventory;
     @Nullable
@@ -88,6 +92,7 @@ public class ExposedPatternBusBlockEntity extends ECOCraftingPatternBusBlockEnti
             busAuxiliaryRevisions[index] = buses.get(index).getAuxiliaryRevision();
         }
         combinedTerminalInventory = null;
+        observedContentRevision = getPatternContentRevision();
         this.hostNode = hostNode;
     }
 
@@ -118,50 +123,63 @@ public class ExposedPatternBusBlockEntity extends ECOCraftingPatternBusBlockEnti
      * 而写入口不止一处（玩家点击、一键整理、迁移、还有主机自己的右键插样板），
      * 所以这里用轮询兜底，任何一条写入都不会漏掉。</p>
      */
-    public void tick() {
-        tick((firstSlot, count) -> {});
-    }
-
-    /** Reports only changed bus ranges to the native preview, including auxiliary changes. */
-    public void tick(BiConsumer<Integer, Integer> changedRange) {
-        boolean changed = false;
+    public boolean tick() {
+        IntArrayList slots = null;
+        boolean layoutChanged = false;
         int offset = 0;
+        int contentRevision = 1;
         for (int index = 0; index < buses.size(); index++) {
-            ECOCraftingPatternBusBlockEntity bus = buses.get(index);
+            var bus = buses.get(index);
             int revision = bus.getPatternContentRevision();
             int slotCount = bus.getPatternSlotCount();
             long auxiliaryRevision = bus.getAuxiliaryRevision();
-            boolean resized = busSlotCounts[index] != slotCount;
-            int firstSlot = offset;
+            contentRevision = 31 * (31 * contentRevision + revision) + slotCount;
+            if (busSlotCounts[index] != slotCount) layoutChanged = true;
+            if (busRevisions[index] != revision || busSlotCounts[index] != slotCount
+                    || busAuxiliaryRevisions[index] != auxiliaryRevision) {
+                busRevisions[index] = revision;
+                busSlotCounts[index] = slotCount;
+                busAuxiliaryRevisions[index] = auxiliaryRevision;
+                if (!layoutChanged) {
+                    if (slots == null) slots = new IntArrayList();
+                    for (int slot = 0; slot < slotCount; slot++) slots.add(offset + slot);
+                }
+            }
             offset += slotCount;
-            if (busRevisions[index] == revision && !resized
-                    && busAuxiliaryRevisions[index] == auxiliaryRevision) {
-                continue;
-            }
-            busRevisions[index] = revision;
-            busSlotCounts[index] = slotCount;
-            busAuxiliaryRevisions[index] = auxiliaryRevision;
-            changedRange.accept(firstSlot, slotCount);
-            changed = true;
         }
-        if (changed) {
-            combinedTerminalInventory = null;
-            // 派单由宿主节点上的样板提供者负责，样板集一变就要让它重读合并结果。
-            if (hostNode != null && hostNode.getGrid() != null) {
-                ICraftingProvider.requestUpdate(hostNode);
+        if (!layoutChanged && slots == null) return false;
+
+        combinedTerminalInventory = null;
+        int previousRevision = observedContentRevision;
+        observedContentRevision = contentRevision;
+        IGrid grid = getGrid();
+        if (grid != null) {
+            int[] changed = layoutChanged ? new int[] { -1 } : slots.toIntArray();
+            var catalog = grid.getService(IECOPatternStorageService.class);
+            if (catalog != null) catalog.onPatternSlotsChanged(this, previousRevision, changed);
+            for (var machineInterface : NEMachineLookup.getMachines(grid, ECOMachineInterfaceBlockEntity.class)) {
+                if (machineInterface.getCluster() instanceof NECraftingCluster crafting
+                        && !crafting.getPatternDomainBuses().contains(this)) continue;
+                if (layoutChanged) machineInterface.onPatternBusInventoryChanged(this);
+                else machineInterface.onPatternBusInventoryChanged(this, changed);
             }
         }
+        refreshAdvertisedPatterns();
+        return true;
     }
 
     // ---------------------------------------------------------------- 合并视图
 
-    public InternalInventory getPatternSlotInventory() {
+    @Override
+    public CombinedPatternInventory getPatternSlotInventory() {
         return mergedPatternInventory;
     }
 
     @Override
     public InternalInventory getTerminalPatternInventory() {
-        if (combinedTerminalInventory == null) {
+        long revision = mergedPatternInventory.layoutRevision();
+        if (combinedTerminalInventory == null || terminalLayoutRevision != revision) {
+            terminalLayoutRevision = revision;
             combinedTerminalInventory = mergedPatternInventory.createTerminalView();
         }
         return combinedTerminalInventory;

@@ -14,6 +14,7 @@ import com.sorrowmist.useless.client.gui.PassiveCraftingHatchScreen;
 import com.sorrowmist.useless.client.gui.OreGeneratorScreen;
 import com.sorrowmist.useless.client.gui.DimensionConfigScreen;
 import com.sorrowmist.useless.client.gui.StaffLinkScreen;
+import com.sorrowmist.useless.client.render.CreatorDollBounceRenderer;
 import com.sorrowmist.useless.client.render.ctm.CtmModelRegistrar;
 import com.sorrowmist.useless.client.render.supervisor.SupervisorModelLoader;
 import com.sorrowmist.useless.compat.jei.JEIPlugin;
@@ -28,6 +29,9 @@ import com.sorrowmist.useless.core.component.OmniversalPatternData;
 import com.sorrowmist.useless.core.component.UComponents;
 import com.sorrowmist.useless.utils.TemperatureColors;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.client.event.EntityRenderersEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod.EventBusSubscriber;
 import net.minecraftforge.client.event.RegisterColorHandlersEvent;
@@ -43,35 +47,18 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.Level;
 
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @EventBusSubscriber(modid = UselessMod.MODID, value = Dist.CLIENT)
 public class ClientSetup {
-    private static Level observedClientLevel;
-    /** 客户端配方目录的待重建标记；登录、标签包与数据包重载都会置位，由 onClientTick 统一消费。 */
-    private static volatile boolean recipeCatalogDirty;
-    /**
-     * 本次客户端会话是否已经收到过标签包。
-     *
-     * <p>部分可选 adapter 依赖同步下来的物品标签。配方包先于标签包到达，若此时就构建，
-     * 依赖标签的 adapter 会全部产出为空，得到一份不完整的目录，并在标签到达后立刻被推翻重建。</p>
-     */
-    private static volatile boolean clientTagsReceived;
-    /** 脏标记置位后经过的 tick 数，用于标签包迟迟不到时兜底构建。 */
-    private static int recipeCatalogDirtyTicks;
-    /** 等待标签包的上限（tick）。超过后不再等待，避免标签包缺失时目录永远构建不出来。 */
-    private static final int TAG_WAIT_TICKS = 100;
-    /**
-     * 已在本线程发起目录构建、正等待就绪以刷新 JEI。
-     *
-     * <p>目录构建由 {@link AlloyFurnaceRecipeCatalog#prewarm} 同步完成，JEI 的展示刷新须在
-     * 客户端线程执行，因此这里记住「欠一次刷新」，在后续 tick 确认目录就绪后补上。</p>
-     */
-    private static boolean awaitingCatalogRefresh;
+    private static final ClientRecipeCatalogState RECIPE_CATALOG_STATE = new ClientRecipeCatalogState();
 
     public static void modifyBakedModels(ModelEvent.ModifyBakingResult event) {
         CtmModelRegistrar.modifyBakingResult(event);
@@ -137,77 +124,35 @@ public class ClientSetup {
         });
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onRecipesUpdated(RecipesUpdatedEvent event) {
-        // 只登记待刷新，不在这里直接重建：登录路径里本事件、标签包事件与 level 切换会在极短时间
-        // 内接连触发，逐次重建等于把同一份目录完整算好几遍。
-        markRecipeCatalogDirty();
+        RecipeManager manager = event.getRecipeManager();
+        AlloyFurnaceRecipeCatalog.discardSnapshot(manager);
+        // Forge shares static tag data between its integrated server and client.
+        RECIPE_CATALOG_STATE.onRecipesReceived(manager, Minecraft.getInstance().hasSingleplayerServer());
+    }
+
+    @SubscribeEvent
+    public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        RecipeManager previous = RECIPE_CATALOG_STATE.disconnect();
+        if (previous != null) AlloyFurnaceRecipeCatalog.discardSnapshot(previous);
+    }
+
+    /** JEMI imports a snapshot at registration time, after EMI's recipe and tag sync gate. */
+    public static boolean prepareRecipeCatalogForViewer(Level level) {
+        if (level == null || !RECIPE_CATALOG_STATE.canBuild(level.getRecipeManager())) return false;
+        AlloyFurnaceRecipeCatalog.prewarm(level);
+        return true;
     }
 
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent event) {
         if (event.phase != net.minecraftforge.event.TickEvent.Phase.END) return;
         com.sorrowmist.useless.client.gui.FurnaceScreenScaler.update();
-        Minecraft minecraft = Minecraft.getInstance();
-        Level level = minecraft.level;
-        if (level != observedClientLevel) {
-            observedClientLevel = level;
-            if (level != null) {
-                // The initial JEI registration can happen on the title screen, before a client level
-                // exists. Rebuild once after joining a world so generated compat recipes are visible.
-                markRecipeCatalogDirty();
-            } else {
-                AlloyFurnaceRecipeCatalog.invalidate();
-                recipeCatalogDirty = false;
-                // 离开世界：标签会随下一次登录重新下发，必须把「已收到」重置掉，
-                // 否则下次进世界会跳过等待、又在标签落地前建出残缺目录。
-                clientTagsReceived = false;
-                recipeCatalogDirtyTicks = 0;
-                awaitingCatalogRefresh = false;
-            }
-        }
-
-        if (level == null) {
-            recipeCatalogDirtyTicks = 0;
-            return;
-        }
-
-        // 合并点：无论脏标记来自登录、标签包还是数据包重载，都在这里统一重建一次。
-        if (recipeCatalogDirty) {
-            // 登录路径里配方包会先于标签包到达。若在标签包落地前就构建，依赖标签的 adapter 会
-            // 整批产出为空，得到一份随即被推翻的残缺目录（实测那次白跑花了 13.8 秒）。
-            // 因此这里等到标签包到达再建；标签包始终不来时按 TAG_WAIT_TICKS 兜底。
-            if (!clientTagsReceived && ++recipeCatalogDirtyTicks < TAG_WAIT_TICKS) {
-                return;
-            }
-            recipeCatalogDirty = false;
-            recipeCatalogDirtyTicks = 0;
-            beginRecipeCatalogRebuild(level);
-        }
-
-        // 目录构建已在 beginRecipeCatalogRebuild 中同步完成，此处只负责在客户端线程
-        // 刷新依赖目录的 JEI 展示与物品属性。
-        if (awaitingCatalogRefresh && AlloyFurnaceRecipeCatalog.isReady(level)) {
-            awaitingCatalogRefresh = false;
-            onRecipeCatalogReady();
-        }
-    }
-
-    /** 标记客户端配方目录需要在下一个 tick 重建。 */
-    private static void markRecipeCatalogDirty() {
-        recipeCatalogDirty = true;
-    }
-
-    /**
-     * 失效目录并同步重建，同时记下「欠一次 JEI 刷新」。
-     *
-     * <p>失效与构建之间不插入读取：构建按当时读到的 RecipeManager 内容产出快照，若中间有人触发
-     * 同步构建，就会白算一份。</p>
-     */
-    private static void beginRecipeCatalogRebuild(Level level) {
-        AlloyFurnaceRecipeCatalog.invalidate(level);
-        awaitingCatalogRefresh = true;
+        Level level = Minecraft.getInstance().level;
+        if (level == null || !RECIPE_CATALOG_STATE.takeRefresh(level.getRecipeManager())) return;
         AlloyFurnaceRecipeCatalog.prewarm(level);
+        onRecipeCatalogReady();
     }
 
     /** 目录已就绪：在客户端线程刷新依赖它的 JEI 展示与物品属性。 */
@@ -220,20 +165,14 @@ public class ClientSetup {
         }
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onTagsUpdated(TagsUpdatedEvent event) {
-        // Only react to the tag packet the client actually received. The integrated server also
-        // fires this event on its own thread for data-pack loads (including /reload); touching the
-        // client recipe catalog or JEI from there fails the reload.
-        if (event.getUpdateCause() != TagsUpdatedEvent.UpdateCause.CLIENT_PACKET_RECEIVED) return;
-
-        // Optional recipe adapters may read synced item tags. Recipes are updated before the
-        // clientbound tag packet in some login paths, so refresh the catalog after those tags bind.
-        //
-        // 先置位「标签已到达」再登记重建：onClientTick 的合并点据此放行，避免在标签缺失时
-        // 建出一份依赖标签的 adapter 全空的残缺目录。
-        clientTagsReceived = true;
-        markRecipeCatalogDirty();
+        // The integrated server already bound its shared static tags before sending recipes.
+        if (event.getUpdateCause() != TagsUpdatedEvent.UpdateCause.CLIENT_PACKET_RECEIVED
+                || !event.shouldUpdateStaticData()) return;
+        Level level = Minecraft.getInstance().level;
+        if (level != null) AlloyFurnaceRecipeCatalog.discardSnapshot(level.getRecipeManager());
+        RECIPE_CATALOG_STATE.onTagsReceived();
     }
 
     @SubscribeEvent
@@ -254,14 +193,15 @@ public class ClientSetup {
             for (var moldTag : moldTags) {
                 tagMoldSlots.add(moldTag.moldSlot());
             }
+            Map<AEItemKey, Integer> moldCounts = new LinkedHashMap<>();
             for (int moldSlot = 0; moldSlot < data.displayMolds().size(); moldSlot++) {
                 // Older metadata stored one representative item for every mold slot. A tag-backed
                 // mold must be shown by its tag instead of that arbitrary representative.
                 if (tagMoldSlots.contains(moldSlot)) continue;
-                var mold = data.displayMolds().get(moldSlot);
-                event.getToolTip().add(Component.translatable(
-                        "tooltip.useless_mod.omniversal_pattern.mold",
-                        mold.getDisplayName()).withStyle(ChatFormatting.GOLD));
+                moldCounts.merge(data.displayMolds().get(moldSlot), 1, Integer::sum);
+            }
+            for (var mold : moldCounts.entrySet()) {
+                appendMoldTooltip(event, mold.getKey().getDisplayName(), mold.getValue());
             }
             appendMoldTagTooltips(event, moldTags);
         } else if (!moldTags.isEmpty()) {
@@ -276,12 +216,21 @@ public class ClientSetup {
 
     private static void appendMoldTagTooltips(
             ItemTooltipEvent event, List<OmniversalPatternData.MoldTagInputSlot> moldTags) {
+        if (moldTags.isEmpty()) return;
+        Map<ResourceLocation, Integer> tagCounts = new LinkedHashMap<>();
         for (var moldTag : moldTags) {
-            event.getToolTip().add(Component.translatable(
-                    "tooltip.useless_mod.omniversal_pattern.mold",
-                    Component.literal("#" + moldTag.tag().location()))
-                    .withStyle(ChatFormatting.GOLD));
+            tagCounts.merge(moldTag.tag().location(), 1, Integer::sum);
         }
+        for (var tag : tagCounts.entrySet()) {
+            appendMoldTooltip(event, Component.literal("#" + tag.getKey()), tag.getValue());
+        }
+    }
+
+    private static void appendMoldTooltip(ItemTooltipEvent event, Component mold, int amount) {
+        var line = amount == 1
+                ? Component.translatable("tooltip.useless_mod.omniversal_pattern.mold", mold)
+                : Component.translatable("tooltip.useless_mod.omniversal_pattern.mold_count", mold, amount);
+        event.getToolTip().add(line.withStyle(ChatFormatting.GOLD));
     }
 
     /**
@@ -296,7 +245,7 @@ public class ClientSetup {
             return data.moldTagInputSlots();
         }
         var level = Minecraft.getInstance().level;
-        if (level == null) return List.of();
+        if (!AlloyFurnaceRecipeCatalog.isReady(level)) return List.of();
         try {
             var entry = AlloyFurnaceRecipeCatalog.resolve(level, data.identity());
             if (entry.isEmpty() && pattern != null && !pattern.isEmpty()) {
@@ -337,5 +286,9 @@ public class ClientSetup {
         @SubscribeEvent public static void onItemColor(RegisterColorHandlersEvent.Item event) { ClientSetup.onItemColor(event); }
         @SubscribeEvent public static void onBlockColor(RegisterColorHandlersEvent.Block event) { ClientSetup.onBlockColor(event); }
         @SubscribeEvent public static void registerScreens(FMLClientSetupEvent event) { ClientSetup.registerScreens(event); }
+        @SubscribeEvent
+        public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
+            event.registerBlockEntityRenderer(ModBlockEntities.CREATOR_DOLL.get(), CreatorDollBounceRenderer::new);
+        }
     }
 }

@@ -1,20 +1,22 @@
 package com.sorrowmist.useless.content.recipe;
 
-import net.minecraft.world.item.ItemStack;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Matches independent mold requirements against the mold slots of a hub. */
+/** Assigns one item per mold requirement without consuming the hub's stacks. */
 public final class MoldMatcher {
     private MoldMatcher() {
     }
@@ -42,22 +44,26 @@ public final class MoldMatcher {
     public static final class PreparedMolds {
         private final Map<Integer, ItemStack> available;
         private final List<Integer> occupiedSlots;
+        private final long totalMoldCount;
         private final Map<Item, List<Integer>> slotsByItem;
         private final Map<Ingredient, List<Integer>> matchingSlotsCache = new HashMap<>();
 
         private PreparedMolds(Map<Integer, ItemStack> available) {
             Map<Integer, ItemStack> normalized = new LinkedHashMap<>();
+            long moldCount = 0L;
             if (available != null) {
                 for (Map.Entry<Integer, ItemStack> entry : available.entrySet()) {
                     Integer slot = entry.getKey();
                     ItemStack mold = entry.getValue();
                     if (slot != null && slot >= 0 && mold != null && !mold.isEmpty()) {
                         normalized.put(slot, mold.copy());
+                        moldCount += mold.getCount();
                     }
                 }
             }
             this.available = Collections.unmodifiableMap(normalized);
             this.occupiedSlots = List.copyOf(normalized.keySet());
+            this.totalMoldCount = moldCount;
 
             Map<Item, List<Integer>> indexed = new HashMap<>();
             for (Map.Entry<Integer, ItemStack> entry : normalized.entrySet()) {
@@ -69,31 +75,78 @@ public final class MoldMatcher {
         }
 
         public boolean matches(List<Ingredient> requirements) {
-            List<Ingredient> normalized = normalizeRequirements(requirements);
-            if (normalized.isEmpty()) return true;
-            if (occupiedSlots.isEmpty() || normalized.size() > occupiedSlots.size()) return false;
+            return matchesNormalized(normalizeRequirements(requirements));
+        }
 
-            Map<Integer, Integer> requirementBySlot = new HashMap<>();
-            for (int requirement = 0; requirement < normalized.size(); requirement++) {
-                if (!augment(normalized, requirement, requirementBySlot, new HashSet<>())) {
-                    return false;
-                }
+        private boolean matchesNormalized(List<Ingredient> requirements) {
+            if (requirements.isEmpty()) return true;
+            if (requirements.size() > totalMoldCount) return false;
+            if (requirements.size() == 1) return !matchingSlots(requirements.get(0)).isEmpty();
+
+            Assignment assignment = new Assignment(requirements.size());
+            for (int requirement = 0; requirement < requirements.size(); requirement++) {
+                if (!assignment.augment(requirements, requirement)) return false;
             }
             return true;
         }
 
-        private boolean augment(
-                List<Ingredient> requirements, int requirement,
-                Map<Integer, Integer> requirementBySlot, Set<Integer> visited) {
-            for (int slot : matchingSlots(requirements.get(requirement))) {
-                if (!visited.add(slot)) continue;
-                int previous = requirementBySlot.getOrDefault(slot, -1);
-                if (previous < 0 || augment(requirements, previous, requirementBySlot, visited)) {
-                    requirementBySlot.put(slot, requirement);
-                    return true;
+        private final class Assignment {
+            private final Int2ObjectOpenHashMap<IntArrayList> assignedBySlot = new Int2ObjectOpenHashMap<>();
+            private final Int2IntOpenHashMap predecessor = new Int2IntOpenHashMap();
+            private final int[] slotByRequirement;
+            private final int[] positionInSlot;
+            private final int[] queue;
+
+            private Assignment(int requirementCount) {
+                this.slotByRequirement = new int[requirementCount];
+                this.positionInSlot = new int[requirementCount];
+                this.queue = new int[requirementCount];
+                predecessor.defaultReturnValue(-1);
+            }
+
+            private boolean augment(List<Ingredient> requirements, int root) {
+                predecessor.clear();
+                queue[0] = root;
+                int tail = 1;
+                for (int head = 0; head < tail; head++) {
+                    int requirement = queue[head];
+                    for (int slot : matchingSlots(requirements.get(requirement))) {
+                        if (predecessor.putIfAbsent(slot, requirement) != -1) continue;
+                        IntArrayList assigned = assignedBySlot.get(slot);
+                        if (assigned == null) {
+                            assigned = new IntArrayList(1);
+                            assignedBySlot.put(slot, assigned);
+                        }
+                        if (assigned.size() < available.get(slot).getCount()) {
+                            moveAlongPath(root, slot, assigned);
+                            return true;
+                        }
+                        // A full slot is usable if any of its occupants can move to another slot.
+                        // Every occupant is added at most once, since each belongs to one slot.
+                        for (int index = 0; index < assigned.size(); index++) {
+                            queue[tail++] = assigned.getInt(index);
+                        }
+                    }
+                }
+                return false;
+            }
+
+            private void moveAlongPath(int root, int slot, IntArrayList assigned) {
+                int position = assigned.size();
+                assigned.add(0); // reserve the free entry; subsequent entries can be replaced
+                while (true) {
+                    int requirement = predecessor.get(slot);
+                    assigned.set(position, requirement);
+                    int oldSlot = slotByRequirement[requirement];
+                    int oldPosition = positionInSlot[requirement];
+                    slotByRequirement[requirement] = slot;
+                    positionInSlot[requirement] = position;
+                    if (requirement == root) return;
+                    slot = oldSlot;
+                    position = oldPosition;
+                    assigned = assignedBySlot.get(slot);
                 }
             }
-            return false;
         }
 
         private List<Integer> matchingSlots(Ingredient requirement) {
@@ -151,55 +204,22 @@ public final class MoldMatcher {
     }
 
     /**
-     * Matches while reserving one physical mold slot for a requirement. The map is sparse, so empty
-     * slots never enter the assignment search.
+     * Matches while requiring use of at least one item in the specified physical mold slot.
      */
     public static boolean matchesWithAnchor(
             List<Ingredient> requirements, Map<Integer, ItemStack> available, int availableSlot) {
         List<Ingredient> normalized = normalizeRequirements(requirements);
-        if (normalized.isEmpty()) return false;
-        if (available == null || availableSlot < 0 || !available.containsKey(availableSlot)
-                || available.get(availableSlot) == null || available.get(availableSlot).isEmpty()
-                || normalized.size() > available.size()) {
-            return false;
-        }
+        if (normalized.isEmpty() || available == null || availableSlot < 0) return false;
+        ItemStack anchor = available.get(availableSlot);
+        if (anchor == null || anchor.isEmpty()) return false;
 
-        for (int anchoredRequirement = 0; anchoredRequirement < normalized.size(); anchoredRequirement++) {
-            if (!AdapterUtils.matchesMold(normalized.get(anchoredRequirement), available.get(availableSlot))) {
-                continue;
-            }
-
-            Map<Integer, Integer> requirementBySlot = new HashMap<>();
-            requirementBySlot.put(availableSlot, anchoredRequirement);
-            boolean complete = true;
-            for (int requirement = 0; requirement < normalized.size(); requirement++) {
-                if (requirement == anchoredRequirement) continue;
-                Set<Integer> visited = new HashSet<>();
-                visited.add(availableSlot);
-                if (!augment(normalized, available, requirement, requirementBySlot, visited)) {
-                    complete = false;
-                    break;
-                }
-            }
-            if (complete) return true;
-        }
-        return false;
-    }
-
-    private static boolean augment(
-            List<Ingredient> requirements, Map<Integer, ItemStack> available,
-            int requirement, Map<Integer, Integer> requirementBySlot, Set<Integer> visited) {
-        Ingredient needed = requirements.get(requirement);
-        for (Map.Entry<Integer, ItemStack> entry : available.entrySet()) {
-            Integer slot = entry.getKey();
-            ItemStack mold = entry.getValue();
-            if (slot == null || visited.contains(slot) || mold == null || mold.isEmpty()
-                    || !AdapterUtils.matchesMold(needed, mold)) continue;
-            visited.add(slot);
-            int previous = requirementBySlot.getOrDefault(slot, -1);
-            if (previous < 0 || augment(requirements, available, previous, requirementBySlot, visited)) {
-                requirementBySlot.put(slot, requirement);
-                return true;
+        PreparedMolds prepared = prepare(available);
+        anchor = prepared.available.get(availableSlot);
+        for (Ingredient requirement : normalized) {
+            if (AdapterUtils.matchesMold(requirement, anchor)) {
+                // If a complete assignment leaves the anchor unused, it has spare capacity:
+                // moving this requirement to it preserves the complete assignment.
+                return prepared.matchesNormalized(normalized);
             }
         }
         return false;

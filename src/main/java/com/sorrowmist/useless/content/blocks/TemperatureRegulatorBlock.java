@@ -40,9 +40,8 @@ import org.jetbrains.annotations.Nullable;
  *
  * <h2>传热</h2>
  *
- * <p>气动工艺是接收方驱动（机器自己会向我们收敛），只需暴露热能力；Mekanism 是发送方驱动，
- * 必须由本方块每 tick 主动推热——见 {@link ThermostatHeatHook}。未开启（{@code enabled == false}）
- * 时 tick 首行即返回，几乎零开销。</p>
+ * <p>气动工艺主动读取热能力；需要由恒温源主动驱动的热系统则通过
+ * {@link ThermostatHeatHook} 接入。恒温未开启时不会主动传热。</p>
  */
 public class TemperatureRegulatorBlock extends Block implements EntityBlock {
 
@@ -126,12 +125,7 @@ public class TemperatureRegulatorBlock extends Block implements EntityBlock {
         return new ThermostatBlockEntity(pos, state);
     }
 
-    /**
-     * 恒温源的「主动驱动」tick（仅服务端）。
-     *
-     * <p>Mekanism 的传热是<b>发送方驱动</b>（见 {@link ThermostatHeatHook}），所以必须由方块自己
-     * 每 tick 把热推给邻居。未配置（{@code enabled == false}）时直接返回。</p>
-     */
+    /** 服务端 tick：仅开启时驱动已加载的兼容热系统。 */
     @Nullable
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(@NotNull Level level,
@@ -144,9 +138,8 @@ public class TemperatureRegulatorBlock extends Block implements EntityBlock {
             if (!(blockEntity instanceof ThermostatBlockEntity thermostat) || !thermostat.isEnabled()) {
                 return;
             }
-            ThermostatHeatHook.HeatDriver driver = ThermostatHeatHook.driver;
-            if (driver != null && tickLevel instanceof ServerLevel serverLevel) {
-                driver.tick(serverLevel, pos, thermostat);
+            if (tickLevel instanceof ServerLevel serverLevel) {
+                ThermostatHeatHook.tick(serverLevel, pos, thermostat);
             }
         };
     }

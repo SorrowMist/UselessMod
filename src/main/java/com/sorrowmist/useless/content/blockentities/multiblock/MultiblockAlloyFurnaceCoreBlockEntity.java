@@ -177,7 +177,6 @@ public final class MultiblockAlloyFurnaceCoreBlockEntity extends BlockEntity imp
         aeManager.tickPatternRefresh();
         MePatternAssemblyBlockEntity assembly = getAssembly();
         if (assembly != null) {
-            assembly.repairPatternsIfPending();
             assembly.refreshProviderIfReady();
         }
         boolean progressed = false;

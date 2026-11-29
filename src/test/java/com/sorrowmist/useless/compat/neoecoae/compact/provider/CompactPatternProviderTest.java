@@ -83,13 +83,14 @@ class CompactPatternProviderTest {
         var pattern = mock(IPatternDetails.class);
         var inputs = new KeyCounter[]{new KeyCounter()};
         var job = UUID.randomUUID();
-        when(bus.pushPattern(pattern, inputs, job)).thenReturn(true);
+        when(bus.pushPatternSlow(pattern, inputs, job)).thenReturn(true);
         var provider = new CompactPatternProvider();
         provider.bind(List.of(bus));
 
         assertTrue(provider.eco$pushPatternBatch(pattern, inputs, 1, job));
-        verify(bus).pushPattern(pattern, inputs, job);
+        verify(bus).pushPatternSlow(pattern, inputs, job);
         verify(bus, never()).pushPattern(pattern, inputs);
+        verify(bus, never()).eco$prepareFastPath(any());
     }
 
     @Test
@@ -107,6 +108,9 @@ class CompactPatternProviderTest {
         var first = mock(ECOCraftingPatternBusBlockEntity.class);
         var second = mock(ECOCraftingPatternBusBlockEntity.class);
         var context = mock(ECOBatchDispatchContext.class);
+        var pattern = mock(IPatternDetails.class);
+        when(context.pattern()).thenReturn(pattern);
+        when(second.getAvailablePatterns()).thenReturn(List.of(pattern));
         var preparation = new ECOFastPathDispatchProvider.Preparation(50, null, false, batch -> true);
         var requested = BigInteger.ONE.shiftLeft(90);
         var exact = new ECOFastPathDispatchProvider.ExactPreparation(requested, () -> true);
@@ -114,9 +118,16 @@ class CompactPatternProviderTest {
         when(second.eco$prepareExactFastPath(context, requested)).thenReturn(exact);
         var provider = new CompactPatternProvider();
         provider.bind(List.of(first, second));
+        assertEquals(List.of(pattern), provider.getAvailablePatterns());
+        clearInvocations(first, second);
 
         assertSame(preparation, provider.eco$prepareFastPath(context));
         assertSame(exact, provider.eco$prepareExactFastPath(context, requested));
+        verifyNoInteractions(first);
+        provider.bind(List.of(first));
+        assertNull(provider.eco$prepareFastPath(context));
+        assertNull(provider.eco$prepareExactFastPath(context, requested));
+        verifyNoInteractions(first);
     }
 
     @Test

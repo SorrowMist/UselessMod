@@ -35,8 +35,8 @@ public final class TianshuPatternEmiCompat {
                 return false;
             }
             tianshu.selectOmniversalPattern(pattern);
-            // The dedicated transfer bypasses the native processing-transfer hooks. Preserve
-            // their Alt-click upload behavior, without resetting/restoring closed-loop mode.
+            // The native draft consumes and uploads on the server. Keep Alt as a request to
+            // encode immediately; do not open or preselect providers on the client.
             if (Screen.hasAltDown()) {
                 tianshu.encodeAndUploadDirectly();
                 var screen = Minecraft.getInstance().screen;

@@ -180,6 +180,7 @@ class NativeChemicalEmiTooltipTest {
             when(helper.getUniqueId(any(NativeChemical.class), any())).thenReturn("infusion:test:carbon");
             when(helper.isValidIngredient(any(NativeChemical.class))).thenReturn(true);
             when(runtime.getIngredientManager()).thenReturn(manager);
+            when(manager.getRegisteredIngredientTypes()).thenReturn(List.of(TYPE, AEKeyJeiIngredients.TYPE));
             when(manager.getIngredientHelper(TYPE)).thenReturn(helper);
             when(manager.getIngredientRenderer(TYPE)).thenReturn(renderer);
             when(manager.createTypedIngredient(eq(TYPE), any(NativeChemical.class)))

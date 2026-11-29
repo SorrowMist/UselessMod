@@ -9,6 +9,7 @@ import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.parallel.A
 import com.sorrowmist.useless.content.recipe.AdvancedAlloyFurnaceRecipe;
 import com.sorrowmist.useless.content.recipe.AdapterUtils;
 import com.sorrowmist.useless.content.recipe.AlloyFurnaceRecipeManager;
+import com.sorrowmist.useless.content.recipe.MoldRequirementDisplay;
 import com.sorrowmist.useless.core.config.AlloyFurnaceTierRules;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.io.FurnaceOutputPort;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.chemical.ChemicalKeyProvider;
@@ -26,8 +27,8 @@ import net.minecraftforge.items.ItemStackHandler;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.StringJoiner;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -204,12 +205,14 @@ public interface CraftingTaskContext {
 
     static String describeRequiredMolds(List<Ingredient> ingredients) {
         if (ingredients == null || ingredients.isEmpty()) return "";
-        List<String> descriptions = new ArrayList<>();
-        for (Ingredient ingredient : ingredients) {
-            String description = describeRequiredMold(ingredient);
-            if (!description.isEmpty()) descriptions.add(description);
+        if (ingredients.size() == 1) return describeRequiredMold(ingredients.get(0));
+        var descriptions = new StringJoiner(", ");
+        for (var group : MoldRequirementDisplay.group(ingredients)) {
+            String description = describeRequiredMold(group.ingredient());
+            if (description.isEmpty()) continue;
+            descriptions.add(group.count() > 1 ? description + " ×" + group.count() : description);
         }
-        return String.join(", ", descriptions);
+        return descriptions.toString();
     }
 
     record TaskAvailability(boolean available, String statusKey, String statusDetail) {

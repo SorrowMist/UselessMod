@@ -5,8 +5,10 @@ import appeng.api.stacks.GenericStack;
 import appeng.integration.modules.jeirei.EncodingHelper;
 import appeng.menu.me.items.PatternEncodingTermMenu;
 import appeng.menu.slot.FakeSlot;
+import com.extendedae_plus.util.uploadPattern.RecipeTypeNameConfig;
 import com.sorrowmist.useless.InventoryTestBootstrap;
 import com.sorrowmist.useless.api.enums.AlloyFurnaceMode;
+import com.sorrowmist.useless.compat.eaep.ExtendedAEPlusJeiCompat;
 import com.sorrowmist.useless.compat.forge1201.network.CustomPacketPayload;
 import com.sorrowmist.useless.compat.forge1201.network.PacketDistributor;
 import com.sorrowmist.useless.content.recipe.AdvancedAlloyFurnaceRecipe;
@@ -27,6 +29,8 @@ import net.minecraft.world.level.Level;
 import net.minecraftforge.fml.ModList;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 import java.util.List;
@@ -54,7 +58,9 @@ class OmniversalPatternJeiTransferTest {
         return menu;
     }
 
-    @Test void installedExtendedAePlusCannotBlockNormalAe2PatternTransfer() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void validTransferPresetsBeforeEncodingAndDoesNotRequireEaep(boolean eaepLoaded) {
         var menu = menu();
         var player = mock(Player.class);
         var level = mock(Level.class);
@@ -62,12 +68,20 @@ class OmniversalPatternJeiTransferTest {
         when(level.registryAccess()).thenReturn(RegistryAccess.EMPTY);
         var entry = entry();
         var helper = mock(IRecipeTransferHandlerHelper.class);
+        var inputs = List.of(List.of(new GenericStack(AEItemKey.of(Items.RAW_IRON), 1L)));
+        var outputs = List.of(new GenericStack(AEItemKey.of(Items.IRON_INGOT), 1L));
         try (var mods = mockStatic(ModList.class);
              var packets = mockStatic(PacketDistributor.class);
              var encoding = mockStatic(EncodingHelper.class)) {
             var modList = mock(ModList.class);
             mods.when(ModList::get).thenReturn(modList);
-            when(modList.isLoaded("extendedae_plus")).thenReturn(true);
+            when(modList.isLoaded("extendedae_plus")).thenReturn(eaepLoaded);
+            RecipeTypeNameConfig.consumeLastProviderSearchKey();
+            encoding.when(() -> EncodingHelper.encodeProcessingRecipe(menu, inputs, outputs)).thenAnswer(ignored -> {
+                assertEquals(eaepLoaded ? "Omni Alloy Furnace" : null,
+                        RecipeTypeNameConfig.consumeLastProviderSearchKey(), "Check the key at the moment of encoding");
+                return null;
+            });
             assertNull(OmniversalPatternJeiTransferHandler.transferOmniversalRecipe(menu, entry,
                     mock(IRecipeSlotsView.class), player, false, true, helper));
             var selected = ArgumentCaptor.forClass(CustomPacketPayload[].class);
@@ -76,21 +90,23 @@ class OmniversalPatternJeiTransferTest {
             assertEquals(entry.recipe().id(), choice.recipeId());
             assertEquals(entry.sourceId(), choice.sourceId());
             assertFalse(choice.fingerprint().isBlank());
-            encoding.verify(() -> EncodingHelper.encodeProcessingRecipe(menu,
-                    List.of(List.of(new GenericStack(AEItemKey.of(Items.RAW_IRON), 1L))),
-                    List.of(new GenericStack(AEItemKey.of(Items.IRON_INGOT), 1L))));
+            encoding.verify(() -> EncodingHelper.encodeProcessingRecipe(menu, inputs, outputs));
             verifyNoInteractions(helper);
+        } finally {
+            RecipeTypeNameConfig.consumeLastProviderSearchKey();
         }
     }
 
     @Test void jeiSimulationDoesNotSendSelectionOrModifyTerminal() {
         try (var packets = mockStatic(PacketDistributor.class);
-             var encoding = mockStatic(EncodingHelper.class)) {
+             var encoding = mockStatic(EncodingHelper.class);
+             var search = mockStatic(ExtendedAEPlusJeiCompat.class)) {
             assertNull(OmniversalPatternJeiTransferHandler.transferOmniversalRecipe(menu(), entry(),
                     mock(IRecipeSlotsView.class), mock(Player.class), false, false,
                     mock(IRecipeTransferHandlerHelper.class)));
             packets.verifyNoInteractions();
             encoding.verifyNoInteractions();
+            search.verifyNoInteractions();
         }
     }
 
@@ -101,11 +117,13 @@ class OmniversalPatternJeiTransferTest {
         var error = mock(IRecipeTransferError.class);
         when(helper.createUserErrorWithTooltip(any())).thenReturn(error);
         try (var packets = mockStatic(PacketDistributor.class);
-             var encoding = mockStatic(EncodingHelper.class)) {
+             var encoding = mockStatic(EncodingHelper.class);
+             var search = mockStatic(ExtendedAEPlusJeiCompat.class)) {
             assertSame(error, OmniversalPatternJeiTransferHandler.transferOmniversalRecipe(menu, entry(),
                     mock(IRecipeSlotsView.class), mock(Player.class), false, true, helper));
             packets.verifyNoInteractions();
             encoding.verifyNoInteractions();
+            search.verifyNoInteractions();
         }
     }
 }

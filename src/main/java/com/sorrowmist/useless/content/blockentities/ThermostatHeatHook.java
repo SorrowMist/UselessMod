@@ -1,31 +1,47 @@
 package com.sorrowmist.useless.content.blockentities;
 
+import com.sorrowmist.useless.UselessMod;
+import com.sorrowmist.useless.compat.forge1201.OptionalIntegration;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * 恒温方块「主动驱动」外部热系统的钩子。
- *
- * <h2>为什么需要它</h2>
- *
- * <p>Mekanism 的传热是<b>发送方驱动</b>：{@code ITileHeatHandler.simulateAdjacent()} 的公式只用
- * 「<b>自身</b>温度 − 环境温度」，<b>从不读邻居温度</b>。所以一个只暴露 {@code Capabilities.HEAT}
- * 的方块只会被 Mek 机器当成「通往 300K 的散热片」，永远加不热机器。</p>
- *
- * <p>要让恒温方块真正驱动 Mek 机器，必须由方块自己当发送方，每 tick 主动把热推给邻居。
- * 那段逻辑要用 {@code mekanism.api.heat.IHeatHandler}，属于可选集成，不能出现在主代码里，
- * 因此这里只留一个<b>不依赖任何外部类型</b>的钩子：compat 层在注册能力时安装实现，
- * 没装 Mekanism 时 {@link #driver} 为 {@code null}，{@link ThermostatBlockEntity} 的
- * tick 就成了空操作。</p>
- */
+/** Dispatches server ticks to optional heat integrations without linking an absent mod. */
 public final class ThermostatHeatHook {
 
-    /** 驱动实现；由可选集成层安装，未装对应模组时为 {@code null}。 */
     @Nullable
-    public static volatile HeatDriver driver;
+    private static volatile HeatDriver mekanismDriver;
 
     private ThermostatHeatHook() {
+    }
+
+    public static void registerMekanismDriver(HeatDriver driver) {
+        mekanismDriver = driver;
+    }
+
+    public static void tick(ServerLevel level, BlockPos pos, ThermostatBlockEntity thermostat) {
+        HeatDriver mekanism = mekanismDriver;
+        if (mekanism != null) mekanism.tick(level, pos, thermostat);
+        AnvilCraftDriver.tick(level, pos, thermostat);
+    }
+
+    private static final class AnvilCraftDriver {
+        // Resolve the optional bridge once, on the first enabled server tick after startup.
+        @Nullable
+        private static HeatDriver driver = OptionalIntegration.call("anvilcraft",
+                "com.sorrowmist.useless.compat.anvilcraft.AnvilCraftThermostatCompat",
+                "createDriver", HeatDriver.class, null, new Class<?>[0]);
+
+        private static void tick(ServerLevel level, BlockPos pos, ThermostatBlockEntity thermostat) {
+            HeatDriver current = driver;
+            if (current == null) return;
+            try {
+                current.tick(level, pos, thermostat);
+            } catch (LinkageError | RuntimeException exception) {
+                driver = null;
+                UselessMod.LOGGER.warn("Disabling AnvilCraft thermostat heat compatibility", exception);
+            }
+        }
     }
 
     /** 一次服务端 tick 的热驱动。 */

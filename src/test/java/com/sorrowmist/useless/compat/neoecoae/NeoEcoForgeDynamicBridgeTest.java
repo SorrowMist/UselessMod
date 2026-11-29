@@ -186,9 +186,7 @@ class NeoEcoForgeDynamicBridgeTest {
         IGrid grid = mock(IGrid.class);
         var cpu = (ECOCraftingCPU) job.cpu();
         when(cpu.getGrid()).thenReturn(grid);
-        assertFalse(MANAGER.hasEcoPendingOnGrid(grid));
-        assertTrue(ECOCraftingDispatchPolicyRegistry.mayTick(
-                new ECOCraftingCpuContext(cpu, job.craftingJobId(), true, 1, 1L)));
+        assertTrue(MANAGER.hasEcoPendingOnGrid(grid));
         assertEquals(4, MANAGER.ecoCandidates(grid, key("expected").getId()).get(0).remainingAmount());
     }
 

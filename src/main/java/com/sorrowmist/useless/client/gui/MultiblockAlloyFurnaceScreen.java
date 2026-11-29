@@ -9,9 +9,11 @@ import com.sorrowmist.useless.content.multiblock.MaintenanceWearRules;
 import com.sorrowmist.useless.init.ModBlocks;
 import com.sorrowmist.useless.network.AECancelPacket;
 import com.sorrowmist.useless.network.AETaskProgressRequestPacket;
+import com.sorrowmist.useless.network.AETaskProgressPacket.TaskProgressData;
 import com.sorrowmist.useless.network.MultiblockAlloyFurnaceEnergyLimitPacket;
 import com.sorrowmist.useless.network.RedstoneControlPacket;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import com.sorrowmist.useless.client.gui.apple.*;
@@ -19,6 +21,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -52,8 +55,10 @@ public final class MultiblockAlloyFurnaceScreen extends AppleContainerScreen<Mul
     private static final int ENERGY_BAR_Y = 141;
     private static final int ENERGY_BAR_WIDTH = 160;
     private static final int ENERGY_BAR_HEIGHT = 6;
-    private static final int TASK_ROWS_PER_PAGE = 3;
+    private static final int TASK_PAGE_H = 78;
     private static final int TASK_ROW_H = 26;
+    private static final int TASK_STATUS_LINE_H = 10;
+    private static final int TASK_STATUS_WIDTH = 140;
     private static final int TASK_WIDTH = 177;
     private static final int ENERGY_LIMIT_FIELD_X = 281;
     private static final int ENERGY_LIMIT_FIELD_Y = 155;
@@ -71,6 +76,9 @@ public final class MultiblockAlloyFurnaceScreen extends AppleContainerScreen<Mul
     private boolean energyLimitDirty;
     private boolean energyLimitFieldWasFocused;
     private int taskPage;
+    @Nullable
+    private List<TaskProgressData> taskSnapshot;
+    private List<List<TaskRow>> cachedTaskPages = List.of(List.of());
     private Map<Long, OmniversalAlloyFurnaceStructure.Mismatch> liveMismatches = Map.of();
     private Direction liveFacing = Direction.NORTH;
 
@@ -85,6 +93,7 @@ public final class MultiblockAlloyFurnaceScreen extends AppleContainerScreen<Mul
     protected void preInit() {
         geometry = referenceGeometry(!menu.getTaskProgress().isEmpty(), false);
         imageHeight = geometry.height();
+        taskSnapshot = null;
     }
 
     @Override
@@ -173,7 +182,7 @@ public final class MultiblockAlloyFurnaceScreen extends AppleContainerScreen<Mul
         h.add(new AppleLabel(197, geometry.taskCardY() + 9, 98, AppleLabel.Kind.CAPTION,
                 () -> Component.translatable("gui.useless_mod.multiblock_alloy_furnace.tasks", menu.getActiveTasks(), menu.getMaxTasks())));
         h.add(new ApplePager(299, geometry.taskCardY() + 8, 56, 13,
-                () -> Component.literal((taskPage + 1) + " / " + taskPages().size()),
+                this::taskPageLabel,
                 () -> taskPage > 0, () -> changeTaskPage(-1),
                 () -> taskPage < taskPages().size() - 1, () -> changeTaskPage(1)).id("tpager"));
         h.add(new AppleCanvas(186, geometry.taskListY(), TASK_WIDTH, geometry.taskCardHeight() - 36,
@@ -266,7 +275,7 @@ public final class MultiblockAlloyFurnaceScreen extends AppleContainerScreen<Mul
         energyLimitFieldWasFocused = focused;
         syncEnergyLimitField(false);
         refreshStructurePreview();
-        updateTaskPageControls();
+        taskPages();
         Geometry next = referenceGeometry(!menu.getTaskProgress().isEmpty(), focused);
         if (!next.equals(geometry)) {
             geometry = next;
@@ -448,19 +457,16 @@ public final class MultiblockAlloyFurnaceScreen extends AppleContainerScreen<Mul
     }
 
     private void renderTaskList(GuiGraphics graphics) {
-        List<List<com.sorrowmist.useless.network.AETaskProgressPacket.TaskProgressData>> pages = taskPages();
-        taskPage = net.minecraft.util.Mth.clamp(taskPage, 0, pages.size() - 1);
-        var page = pages.get(taskPage);
-        int taskListY = geometry.taskListY();
+        var page = taskPages().get(taskPage);
+        int y = geometry.taskListY();
         if (page.isEmpty()) {
             AppleTextLayout.drawCentered(graphics, font, Component.translatable("gui.useless_mod.apple.no_tasks"),
-                    8, taskListY, TASK_WIDTH - 16, geometry.taskCardHeight() - 36, 4, 4, null, AppleStyle.SECONDARY);
+                    8, y, TASK_WIDTH - 16, geometry.taskCardHeight() - 36, 4, 4, null, AppleStyle.SECONDARY);
         }
-        for (int i = 0; i < page.size(); i++) {
-            var task = page.get(i);
-            int y = taskListY + i * TASK_ROW_H;
+        for (TaskRow row : page) {
+            var task = row.task();
             AppleIconTile.draw(graphics, 9, y, 20, AppleUi.Icon.PATTERN, AppleStyle.ORANGE, false);
-            String product = task.productName + " \u00d7" + task.totalOutputCount;
+            String product = task.productName + " ×" + task.totalOutputCount;
             AppleTextLayout.draw(graphics, font, Component.literal(product), 33, y + 2, 96, .8f, AppleStyle.LABEL, false);
             if (task.progress > 0 && task.maxProgress > 0) {
                 float r = Math.min(1f, task.progress / (float) task.maxProgress);
@@ -468,38 +474,81 @@ public final class MultiblockAlloyFurnaceScreen extends AppleContainerScreen<Mul
                 AppleUi.progress(graphics, 30, y + 17, 106, 3, r, AppleUi.ORANGE);
                 graphics.drawString(font, p, TASK_WIDTH - 10 - font.width(p), y + 14, AppleUi.BLUE_TEXT, false);
             } else {
-                String detail = task.statusDetail == null || task.statusDetail.isBlank() ? ""
-                        : task.statusDetail.startsWith("gui.useless_mod.")
-                        ? Component.translatable(task.statusDetail).getString() : task.statusDetail;
-                String st = Component.translatable(task.statusKey).getString() + (detail.isEmpty() ? "" : ": " + detail);
-                st = font.plainSubstrByWidth(st, 140);
-                graphics.drawString(font, st, 30, y + 14, MachineScreenStyle.MUTED_TEXT_COLOR, false);
+                int lineY = y + 14;
+                for (var line : row.statusLines()) {
+                    graphics.drawString(font, line, 30, lineY, MachineScreenStyle.MUTED_TEXT_COLOR, false);
+                    lineY += TASK_STATUS_LINE_H;
+                }
             }
+            y += row.height();
         }
     }
 
-    private List<List<com.sorrowmist.useless.network.AETaskProgressPacket.TaskProgressData>> taskPages() {
-        var tasks = new ArrayList<>(menu.getTaskProgress());
-        tasks.sort(Comparator
-                .comparing((com.sorrowmist.useless.network.AETaskProgressPacket.TaskProgressData task)
-                        -> task.productName)
-                .thenComparingInt(task -> task.progress));
-        List<List<com.sorrowmist.useless.network.AETaskProgressPacket.TaskProgressData>> pages = new ArrayList<>();
-        for (int i = 0; i < tasks.size(); i += TASK_ROWS_PER_PAGE)
-            pages.add(List.copyOf(tasks.subList(i, Math.min(tasks.size(), i + TASK_ROWS_PER_PAGE))));
-        if (pages.isEmpty()) pages.add(List.of());
-        return pages;
+    private List<List<TaskRow>> taskPages() {
+        var snapshot = menu.getTaskProgress();
+        if (snapshot != taskSnapshot) {
+            cachedTaskPages = layoutTaskPages(snapshot, font);
+            taskSnapshot = snapshot;
+            taskPage = Mth.clamp(taskPage, 0, cachedTaskPages.size() - 1);
+        }
+        return cachedTaskPages;
     }
 
-    private void updateTaskPageControls() {
+    record TaskRow(TaskProgressData task, List<FormattedCharSequence> statusLines) {
+        int height() {
+            return TASK_ROW_H + Math.max(0, statusLines.size() - 1) * TASK_STATUS_LINE_H;
+        }
+    }
+
+    static List<List<TaskRow>> layoutTaskPages(List<TaskProgressData> tasks, Font font) {
+        if (tasks.isEmpty()) return List.of(List.of());
+        var sorted = new ArrayList<>(tasks);
+        sorted.sort(Comparator.comparing((TaskProgressData task) -> task.productName)
+                .thenComparingInt(task -> task.progress));
+        List<List<TaskRow>> pages = new ArrayList<>();
+        List<TaskRow> page = new ArrayList<>();
+        int usedHeight = 0;
+        int maxStatusLines = 1 + (TASK_PAGE_H - TASK_ROW_H) / TASK_STATUS_LINE_H;
+        for (var task : sorted) {
+            List<FormattedCharSequence> lines = List.of();
+            if (task.progress <= 0 || task.maxProgress <= 0) {
+                String status = Component.translatable(task.statusKey).getString();
+                String detail = task.statusDetail;
+                if (detail != null && !detail.isBlank()) {
+                    status += ": " + (detail.startsWith("gui.useless_mod.")
+                            ? Component.translatable(detail).getString() : detail);
+                }
+                lines = font.split(Component.literal(status), TASK_STATUS_WIDTH);
+            }
+
+            // Long details can span pages. Repeat the task heading on each page so the
+            // continuation is identifiable even alongside other tasks.
+            int offset = 0;
+            do {
+                int end = Math.min(offset + maxStatusLines, lines.size());
+                var row = new TaskRow(task, lines.subList(offset, end));
+                if (usedHeight + row.height() > TASK_PAGE_H) {
+                    pages.add(List.copyOf(page));
+                    page.clear();
+                    usedHeight = 0;
+                }
+                page.add(row);
+                usedHeight += row.height();
+                offset = end;
+            } while (offset < lines.size());
+        }
+        pages.add(List.copyOf(page));
+        return List.copyOf(pages);
+    }
+
+    private Component taskPageLabel() {
         int pageCount = taskPages().size();
-        taskPage = net.minecraft.util.Mth.clamp(taskPage, 0, pageCount - 1);
+        return Component.literal((taskPage + 1) + " / " + pageCount);
     }
 
     private void changeTaskPage(int delta) {
         int lastPage = taskPages().size() - 1;
-        taskPage = net.minecraft.util.Mth.clamp(taskPage + delta, 0, lastPage);
-        updateTaskPageControls();
+        taskPage = Mth.clamp(taskPage + delta, 0, lastPage);
     }
 
     @Override

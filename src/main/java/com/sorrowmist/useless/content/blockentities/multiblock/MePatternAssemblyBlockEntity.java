@@ -87,7 +87,6 @@ public final class MePatternAssemblyBlockEntity extends AEBaseBlockEntity
     @Nullable
     private CompoundTag pendingLegacyInventory;
     private boolean externalInventoryLoaded;
-    private boolean patternAutoRepairPending;
 
     public MePatternAssemblyBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.ME_PATTERN_ASSEMBLY.get(), pos, state);
@@ -164,18 +163,7 @@ public final class MePatternAssemblyBlockEntity extends AEBaseBlockEntity
         ExternalInventoryStore.setReference(this, inventoryReference);
         pendingLegacyInventory = null;
         externalInventoryLoaded = true;
-        patternAutoRepairPending = true;
         inventoryChanged();
-    }
-
-    /** Called by the formed controller only after the recipe catalog has loaded. */
-    public void repairPatternsIfPending() {
-        if (!patternAutoRepairPending || unloading || isRemoved() || !externalInventoryLoaded
-                || level == null || level.isClientSide
-                || !com.sorrowmist.useless.content.recipe.AlloyFurnaceRecipeCatalog.isReady(level)) return;
-        patterns.withChangeBatch(() -> com.sorrowmist.useless.command.OmniversalPatternRepairService.repairSlots(
-                patterns.getActiveSlots(), patterns::getStackInSlot, patterns::setStackInSlot, level));
-        patternAutoRepairPending = false;
     }
 
     private void ensureExternalInventory() {
@@ -488,7 +476,6 @@ public final class MePatternAssemblyBlockEntity extends AEBaseBlockEntity
             blockEntity.mainNode.create(getLevel(), getBlockPos());
             blockEntity.requestProviderRefresh();
             blockEntity.inventoryChanged();
-            blockEntity.patternAutoRepairPending = true;
         });
     }
 

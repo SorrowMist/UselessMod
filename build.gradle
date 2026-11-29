@@ -58,8 +58,8 @@ dependencies {
     modCompileOnly 'maven.modrinth:rqFWfVlz:tT3CLYvK' // apotheosis-1.20.1-7.4.8
     modCompileOnly 'maven.modrinth:IiATswDj:9n9p68Qq' // applied-mekanistics-1.4.3
     modCompileOnly 'maven.modrinth:XxWD5pD3:jYgSnxye' // appliedenergistics2-forge-15.4.11
-    modCompileOnly 'maven.modrinth:udZtKfzP:KpkyvkND' // neoecoae-20.5.0-forge
-    modCompileOnly 'maven.modrinth:xr109llC:auasuDQR' // ExtendedAE-Plus 1.6.4 (Forge 1.20.1)
+    modCompileOnly 'maven.modrinth:udZtKfzP:HhvCyNDd' // NeoECOAE 20.5.10 (Forge 1.20.1)
+    modCompileOnly 'maven.modrinth:xr109llC:HNyEHPOp' // ExtendedAE-Plus 1.6.3 (Forge 1.20.1)
     modCompileOnly 'maven.modrinth:B1CBVXHX:YSOP0G6O' // ldlib-forge-1.20.1-1.0.52.a
     modCompileOnly 'curse.maven:applied-flux-965012:6755986' // appliedflux-1.20-1.3.2-forge
     modCompileOnly 'maven.modrinth:lhGA9TYQ:1MKTLiiG' // architectury-9.2.14-forge
@@ -109,6 +109,7 @@ dependencies {
     modCompileOnly 'maven.modrinth:LPZkep5R:dwwwzjdV' // Kaleidoscope Grilling 1.1.1
     modCompileOnly 'maven.modrinth:r9RZvhiJ:mUnU2u9e' // Kaleidoscope Tavern 1.2.0
     modCompileOnly 'maven.modrinth:TKB6INcv:Hw2aD01e' // Ars Nouveau 4.12.7
+    modCompileOnly 'maven.modrinth:vuISAWPc:lef9bUVg' // AnvilCraft 1.4.1+pre-release.2 (Forge 1.20.1)
     modCompileOnly 'maven.modrinth:C95ReXie:EEilTecF' // Mystical Agriculture 7.0.24
     modCompileOnly 'maven.modrinth:4cJkN3aF:8UiPp0gC' // Nature's Aura 39.4
     modCompileOnly 'maven.modrinth:tIm2nV03:WUzj4tgJ' // Immersive Engineering 10.2.0-183

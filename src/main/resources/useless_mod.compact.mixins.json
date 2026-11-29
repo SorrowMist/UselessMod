@@ -4,8 +4,7 @@
   "compatibilityLevel": "JAVA_17",
   "mixins": [
     "GridMachineClassMixin",
-    "ComputationHostPanelCompactMixin",
-    "CraftingHostPanelCompactMixin"
+    "CompactF9CoolantNoticeMixin"
   ],
   "client": [
     "CompactPatternPreviewPacketMixin"

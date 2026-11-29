@@ -4,10 +4,7 @@ import appeng.capabilities.Capabilities;
 import appeng.api.networking.IInWorldGridNodeHost;
 import appeng.block.AEBaseEntityBlock;
 import appeng.blockentity.AEBaseBlockEntity;
-import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationSystemBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingPatternBusBlockEntity;
-import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingSystemBlockEntity;
-import cn.dancingsnow.neoecoae.blocks.entity.storage.ECOStorageSystemBlockEntity;
 import cn.dancingsnow.neoecoae.multiblock.calculator.NEClusterCalculator;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NECluster;
 import com.sorrowmist.useless.UselessMod;
@@ -25,6 +22,7 @@ import com.sorrowmist.useless.compat.neoecoae.compact.entity.CompactL9BlockEntit
 import com.sorrowmist.useless.compat.neoecoae.compact.exposed.ExposedPatternBusBlockEntity;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowComputationDriveBlockEntity;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowComputationHostBlockEntity;
+import com.sorrowmist.useless.compat.neoecoae.compact.shadow.CompactCommunicationPort;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowComputationParallelCoreBlockEntity;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowCraftingHostBlockEntity;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowCraftingParallelCoreBlockEntity;
@@ -34,7 +32,7 @@ import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowFluidOutputHa
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowPatternBusBlockEntity;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowThreadingCoreBlockEntity;
 import com.sorrowmist.useless.init.ModCreativeTabs;
-import com.sorrowmist.useless.compat.neoecoae.compact.menu.CompactPatternAccessMenu;
+import com.sorrowmist.useless.compat.neoecoae.compact.menu.CompactInterfaceAccessMenu;
 import cn.dancingsnow.neoecoae.blocks.entity.ECOMachineInterfaceBlockEntity;
 import com.sorrowmist.useless.compat.neoecoae.compact.entity.CompactCraftingInterfaceBlockEntity;
 import net.minecraft.core.BlockPos;
@@ -212,19 +210,16 @@ public final class NeoEcoCompactRegistry {
     // ---------------------------------------------------------------- 生命周期
 
     public static void init(IEventBus modEventBus) {
-        // AE2 按宿主的「精确运行时类」建机器索引，而 ECO 用父类去查主机；
-        // 先把「紧凑主机 → ECO 主机类」登记好，Grid 的 mixin 会据此改写索引 key。
-        CompactMachineClassMap.register(CompactC9BlockEntity.class, ECOComputationSystemBlockEntity.class);
-        CompactMachineClassMap.register(CompactF9BlockEntity.class, ECOCraftingSystemBlockEntity.class);
-        CompactMachineClassMap.register(CompactL9BlockEntity.class, ECOStorageSystemBlockEntity.class);
-        // ECO queries pattern buses by their native block-entity type in the grid index.
+        // Forge ECO already finds host subclasses through NEMachineLookup. Its pattern mapping
+        // still directly queries the native bus class, so only virtual interface/bus owners need aliases.
         CompactMachineClassMap.register(ExposedPatternBusBlockEntity.class, ECOCraftingPatternBusBlockEntity.class);
         CompactMachineClassMap.register(CompactCraftingInterfaceBlockEntity.class, ECOMachineInterfaceBlockEntity.class);
+        CompactCommunicationPort.registerGridLookup();
 
         BLOCKS.register(modEventBus);
         ITEMS.register(modEventBus);
         BLOCK_ENTITY_TYPES.register(modEventBus);
-        CompactPatternAccessMenu.register();
+        CompactInterfaceAccessMenu.register();
         ModCreativeTabs.EXTRA_TAB_ITEMS.add(COMPACT_C9_ITEM);
         ModCreativeTabs.EXTRA_TAB_ITEMS.add(COMPACT_F9_ITEM);
         ModCreativeTabs.EXTRA_TAB_ITEMS.add(COMPACT_L9_ITEM);

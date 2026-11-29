@@ -4,7 +4,7 @@ A Minecraft mod featuring various utilities and enhancements.
 
 ## Forge 1.20.1
 
-Version `20.2.5.2` targets Minecraft 1.20.1, Forge 47.3.10+ (compiled against 47.4.10), Java 17,
+Version `20.2.5.3` targets Minecraft 1.20.1, Forge 47.3.10+ (compiled against 47.4.10), Java 17,
 AE2 15.4.8+, Mekanism 10.4.15+ (compiled against 10.4.16.80),
 Mekanism Extras 1.5.0+ and the Create 2 Mekanism: Sky Edition 2 integration profile.
 Build with `./gradlew build` (Windows: `gradlew.bat build`); Python 3 is used by
@@ -15,11 +15,39 @@ The EMI/JEMI bridge preserves custom AE keys and long quantities when filling na
 processing patterns, including Applied Mekanistics chemicals. Native JEI types and
 current quantities are retained for chemical tooltips and ghost dragging.
 
-Compact C9/F9 host panels report their built-in level-nine hardware through the
-native ECO artwork. Creative-mode breaking preserves compact C9/F9/L9 machine
-data through the normal loot path. Compact F9 shares ECO's native coolant input
-tank across all eight hosts while retaining the 128,000 mB input limit and existing
-fluid NBT.
+Stored omniversal patterns are no longer rewritten on login. Run
+`/uselessmod patterns repair preview` to inspect stale patterns without changing
+slots or refreshing providers, then `/uselessmod patterns repair` to rebuild them.
+Repair keeps the original concrete outputs, including Hostile Neural Networks
+predictions, when they still match the recipe. The mold hub counts individual items
+across stacks without consuming them; JEI and the core show repeated mold counts.
+
+The alloy furnace recipe catalog follows recipe sync and reloads rather than
+dimension changes. AE2 Lightning Tech 2.1.3+ supports encoding on the Tianshu
+terminal's dedicated omniversal page. Successful auto-upload bypasses provider
+selection; a failed upload leaves the encoded pattern available. The common
+`advanced_alloy_furnace.recipe_conversion.ae.enable_ae2lt_recipe_conversion` setting
+controls conversion of AE2 Lightning Tech recipes independently of encoding.
+Changes to the conversion switch take effect after restart.
+
+The Endless Beef tool's client-side `beef_tool.cancel_flight_inertia` setting
+is also on its mode wheel. Mekanism's server-side
+`mekanism_upgrade.enable_upgrade_count_modification` setting restores the native
+speed/energy caps when off without disabling the configured speed multiplier.
+Remove upgrades above the native caps before turning it off; Mekanism clamps
+counts during loading.
+
+Right-click the Creator Doll with an empty hand to make it bounce.
+
+The compact machines use the native NeoECOAE panels and are optional. If NeoECOAE
+is installed, use `20.5.10` or a compatible 20.x version with Forge `47.4.10+`
+and AE2 `15.4.10+`. NeoECOAE's recipe plugin requires EMI `1.1.24+` when used
+with EMI. Sneak-right-click a compact C9/F9/L9 to open its native machine
+interface. Compact F9 refreshes its pattern list after slot changes, reports
+finite capacity without enough coolant, and uses native batch dispatch. Its
+shared 128,000 mB coolant tank preserves existing fluid NBT.
+Compact L9 reports the built-in infinite storage without exposing extractable
+cells. Creative-mode breaking still preserves machine data through the loot path.
 
 Forge, Minecraft and AE2 are required. Every compiled mod integration declares a
 minimum and compatible version range in `src/main/resources/META-INF/mods.toml`;
@@ -40,6 +68,13 @@ Missing optional adapter classes are skipped quietly at debug level. Bad recipe
 rows are isolated; structural adapter failures disable only the affected operation
 and are reported at login with an issue link. Occultism ritual recipes, spirit eggs
 and the ritual-satchel tool bridge are now included for the audited native release.
+
+The AnvilCraft integration uses the AnvilCraft Forge build
+`1.4.1+pre-release.2` or a compatible 1.4.x version. It converts supported static
+anvil processing, cauldron, smithing, jewel and classic multiblock recipes.
+An enabled temperature regulator heats compatible blocks directly above it to
+native Forge tiers. NeoForge-only machines and recipes with world, entity or
+fluid states that have no Forge equivalent are not converted.
 
 ### Upgrading and resource generation
 

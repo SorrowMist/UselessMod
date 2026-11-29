@@ -11,17 +11,25 @@ import appeng.api.orientation.BlockOrientation;
 import cn.dancingsnow.neoecoae.api.ECOTier;
 import cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.computation.ECOComputationSystemBlockEntity;
+import cn.dancingsnow.neoecoae.gui.computation.ComputationControllerPanelState;
+import cn.dancingsnow.neoecoae.multiblock.calculator.NEComputationClusterCalculator;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NEComputationCluster;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NEComputationNetworkCluster;
+import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.factory.BlockUIMenuType.BlockUIHolder;
+import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib.syncdata.annotation.RPCMethod;
+import com.lowdragmc.lowdraglib.syncdata.rpc.RPCSender;
 import com.sorrowmist.useless.compat.neoecoae.compact.NeoEcoCompactRegistry;
 import com.sorrowmist.useless.compat.neoecoae.compact.block.CompactTicker;
 import com.sorrowmist.useless.compat.neoecoae.compact.calculator.CompactHost;
 import com.sorrowmist.useless.compat.neoecoae.compact.cluster.CompactComputationCluster;
+import com.sorrowmist.useless.compat.neoecoae.compact.shadow.CompactCommunicationPort;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowComputationDriveBlockEntity;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowComputationHostBlockEntity;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowComputationParallelCoreBlockEntity;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowThreadingCoreBlockEntity;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowNodeLink;
+import com.sorrowmist.useless.compat.neoecoae.compact.ui.CompactHostPanelState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -67,6 +75,8 @@ public class CompactC9BlockEntity extends ECOComputationSystemBlockEntity
     private final List<ShadowNodeLink> shadowHostLinks = new ArrayList<>();
     /** All logical CPU cores, including the first host's cores, live only in this list. */
     private final List<ShadowThreadingCoreBlockEntity> shadowThreadingCores = new ArrayList<>();
+    private final CompactCommunicationPort<NEComputationCluster> communicationPort =
+            new CompactCommunicationPort<>(this, NEComputationClusterCalculator::new);
     private static final String SHADOW_THREADING_CORE_KEY = "useless_compact_c9_threading_cores";
     @Nullable
     private ListTag pendingThreadingCoreData;
@@ -180,6 +190,7 @@ public class CompactC9BlockEntity extends ECOComputationSystemBlockEntity
             return;
         }
         lastCompactTick = now;
+        communicationPort.tick();
         for (ShadowNodeLink link : shadowHostLinks) {
             link.tick();
         }
@@ -200,7 +211,7 @@ public class CompactC9BlockEntity extends ECOComputationSystemBlockEntity
      *
      * <p>AE2 只在收到 {@code GridCraftingCpuChange} 时才会刷新它的 CPU 集群集合
      * （{@code CraftingService.updateList}），而 ECO 是靠在那个刷新点里
-     * {@code grid.getMachines(ECOComputationSystemBlockEntity.class)} 找到主机的。</p>
+     * {@code NEMachineLookup} 找到包括紧凑子类在内的主机。</p>
      */
     @Override
     public void onMainNodeStateChanged(appeng.api.networking.IGridNodeListener.State reason) {
@@ -221,6 +232,7 @@ public class CompactC9BlockEntity extends ECOComputationSystemBlockEntity
         installHostHardware(cluster, level);
         // 集群一定是我们自己创建的 CompactComputationCluster（成形逻辑在 CompactL9/C9 的 formCompactStructure 里）。
         fleet.add((CompactComputationCluster) cluster);
+        communicationPort.attach(cluster, level);
 
         // 成员 #2..#8：影子主机。
         for (int index = 1; index < HOSTS; index++) {
@@ -364,6 +376,7 @@ public class CompactC9BlockEntity extends ECOComputationSystemBlockEntity
 
     @Override
     public void onChunkUnloaded() {
+        communicationPort.dispose();
         disposeFleet();
         fleet.clear();
         shadowThreadingCores.clear();
@@ -378,9 +391,24 @@ public class CompactC9BlockEntity extends ECOComputationSystemBlockEntity
     }
 
     @Override
+    public ComputationControllerPanelState getComputationControllerPanelState() {
+        return CompactHostPanelState.levelNine(super.getComputationControllerPanelState());
+    }
+
+    public @Nullable ModularUI createCommunicationPortUI(BlockUIHolder holder) {
+        return communicationPort.createUI(holder);
+    }
+
+    @RPCMethod
+    public void setFuzzyPlanningFilter(RPCSender sender, int slot, ItemStack stack) {
+        communicationPort.setFuzzyPlanningFilter(sender, slot, stack);
+    }
+
+    @Override
     public void saveAdditional(CompoundTag data) {
         HolderLookup.Provider registries = level == null ? net.minecraft.core.RegistryAccess.EMPTY : level.registryAccess();
         super.saveAdditional(data);
+        communicationPort.save(data);
         ListTag threadingData = shadowThreadingCores.isEmpty()
                 ? pendingThreadingCoreData : captureThreadingCoreData(registries);
         if (threadingData != null && !threadingData.isEmpty()) {
@@ -392,6 +420,7 @@ public class CompactC9BlockEntity extends ECOComputationSystemBlockEntity
     public void loadTag(CompoundTag data) {
         HolderLookup.Provider registries = level == null ? net.minecraft.core.RegistryAccess.EMPTY : level.registryAccess();
         super.loadTag(data);
+        communicationPort.load(data);
         if (data.contains(SHADOW_THREADING_CORE_KEY, net.minecraft.nbt.Tag.TAG_LIST)) {
             pendingThreadingCoreData = data.getList(SHADOW_THREADING_CORE_KEY,
                     net.minecraft.nbt.Tag.TAG_COMPOUND).copy();
@@ -400,6 +429,7 @@ public class CompactC9BlockEntity extends ECOComputationSystemBlockEntity
 
     @Override
     public void setRemoved() {
+        communicationPort.dispose();
         disposeFleet();
         fleet.clear();
         shadowThreadingCores.clear();

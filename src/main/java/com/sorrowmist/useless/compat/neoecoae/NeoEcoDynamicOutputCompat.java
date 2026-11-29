@@ -10,7 +10,7 @@ import cn.dancingsnow.neoecoae.api.me.output.ECOCraftingOutputClaimResult;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.DynamicPatternCpuStateManager;
 import org.jetbrains.annotations.Nullable;
 
-/** Routes native-NBT item outputs through ECO 20.5.0's atomic output-claim API. */
+/** Routes native-NBT item outputs through ECO's atomic output-claim API. */
 public final class NeoEcoDynamicOutputCompat {
     private NeoEcoDynamicOutputCompat() {
     }

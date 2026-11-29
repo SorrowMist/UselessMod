@@ -3,15 +3,15 @@ package com.sorrowmist.useless.compat.neoecoae.compact.block;
 import appeng.api.crafting.PatternDetailsHelper;
 import cn.dancingsnow.neoecoae.api.ECOPatternInsertionResult;
 import cn.dancingsnow.neoecoae.blocks.crafting.ECOCraftingSystem;
-import com.sorrowmist.useless.compat.neoecoae.compact.menu.CompactPatternAccessMenu;
-import net.minecraft.server.level.ServerPlayer;
 import com.sorrowmist.useless.compat.neoecoae.compact.entity.CompactF9BlockEntity;
+import com.sorrowmist.useless.compat.neoecoae.compact.menu.CompactInterfaceAccessMenu;
 import com.sorrowmist.useless.core.component.ExternalInventoryReference;
 import com.sorrowmist.useless.core.component.UComponents;
 import com.sorrowmist.useless.compat.forge1201.capability.CapabilityAccess;
 import com.sorrowmist.useless.compat.forge1201.component.ComponentAccess;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
@@ -51,17 +51,21 @@ public class CompactF9Block extends ECOCraftingSystem {
     }
 
     @Override
-    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
-                                 InteractionHand hand, BlockHitResult hit) {
-        ItemStack heldItem = player.getItemInHand(hand);
-        if (hand == InteractionHand.MAIN_HAND && heldItem.isEmpty() && player.getOffhandItem().isEmpty()
-                && player.isShiftKeyDown()
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
+                                               BlockHitResult hit) {
+        if (player.isShiftKeyDown() && player.getMainHandItem().isEmpty() && player.getOffhandItem().isEmpty()
                 && level.getBlockEntity(pos) instanceof CompactF9BlockEntity compact) {
             if (player instanceof ServerPlayer serverPlayer) {
-                CompactPatternAccessMenu.open(serverPlayer, compact);
+                CompactInterfaceAccessMenu.open(serverPlayer, compact);
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
+        return super.useWithoutItem(state, level, pos, player, hit);
+    }
+
+    @Override
+    protected InteractionResult useItemOn(ItemStack heldItem, BlockState state, Level level, BlockPos pos,
+                                          Player player, InteractionHand hand, BlockHitResult hit) {
         if (isEncodedPattern(heldItem, level)
                 && level.getBlockEntity(pos) instanceof CompactF9BlockEntity compact) {
             if (level.isClientSide) {
@@ -90,7 +94,7 @@ public class CompactF9Block extends ECOCraftingSystem {
                 return InteractionResult.CONSUME;
             }
         }
-        return super.use(state, level, pos, player, hand, hit);
+        return super.useItemOn(heldItem, state, level, pos, player, hand, hit);
     }
 
     /** 客户端也要能判断，否则会在服务端吞掉右键后与客户端表现不一致。 */

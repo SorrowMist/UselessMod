@@ -210,9 +210,6 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
     private boolean externalInventoryLoaded;
     /** 延迟任务数据是否已处理完毕；配方目录未就绪时保持 false，由 tick 逐 tick 重试。 */
     private boolean deferredTasksLoaded;
-    private boolean patternAutoRepairPending = true;
-    private boolean suppressPatternRefresh;
-    private boolean suppressStorageChange;
 
     public AdvancedAlloyFurnaceBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.ADVANCED_ALLOY_FURNACE.get(), pos, state);
@@ -229,7 +226,7 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
                 this::onItemStorageChanged,
                 slot -> this.updateMoldState(),
                 null,
-                slot -> { if (!suppressPatternRefresh) updatePatterns(); }
+                slot -> updatePatterns()
         );
 
         // AE2 Integration - 创建动作源
@@ -375,7 +372,6 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
             entity.deferredTasksLoaded = entity.aeManager.loadDeferredTasks();
         }
 
-        entity.repairPatternsIfPending();
         long currentCatalogGeneration = AlloyFurnaceRecipeCatalog.generation();
         if (entity.recipeCatalogGeneration != currentCatalogGeneration) {
             entity.recipeCatalogGeneration = currentCatalogGeneration;
@@ -908,7 +904,6 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
         ExternalInventoryStore.setReference(this, inventoryReference);
         pendingLegacyInventory = null;
         externalInventoryLoaded = true;
-        patternAutoRepairPending = true;
         itemStorageRevision++;
         markRecipeInputsChanged();
         updateMoldState();
@@ -1544,7 +1539,6 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
                                    be.updatePatterns();
                                    // level 已可用，加载持久化的 AE 合成任务；目录未就绪时由 tick 重试
                                    be.deferredTasksLoaded = be.aeManager.loadDeferredTasks();
-                                   be.patternAutoRepairPending = true;
                                }
         );
     }
@@ -1945,30 +1939,7 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
         this.aeManager.updatePatterns();
     }
 
-    private void repairPatternsIfPending() {
-        if (!patternAutoRepairPending || !externalInventoryLoaded || level == null || level.isClientSide
-                || !AlloyFurnaceRecipeCatalog.isReady(level)) return;
-        suppressPatternRefresh = true;
-        suppressStorageChange = true;
-        int repaired;
-        try {
-            repaired = com.sorrowmist.useless.command.OmniversalPatternRepairService.repairSlots(
-                    PATTERN_SLOTS_COUNT,
-                    slot -> itemHandler.getStackInSlot(PATTERN_SLOTS_START + slot),
-                    (slot, stack) -> itemHandler.setStackInSlot(PATTERN_SLOTS_START + slot, stack), level);
-            patternAutoRepairPending = false;
-        } finally {
-            suppressPatternRefresh = false;
-            suppressStorageChange = false;
-        }
-        if (repaired > 0) {
-            onItemStorageChanged();
-            updatePatterns();
-        }
-    }
-
     private void onItemStorageChanged() {
-        if (suppressStorageChange) return;
         this.itemStorageRevision++;
         this.markRecipeInputsChanged();
         saveExternalInventory();

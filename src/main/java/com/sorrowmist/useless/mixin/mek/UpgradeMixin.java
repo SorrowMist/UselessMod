@@ -1,13 +1,11 @@
 package com.sorrowmist.useless.mixin.mek;
 
-import com.sorrowmist.useless.utils.MekanismAccelerationState;
 import com.sorrowmist.useless.utils.MekUtils;
 import mekanism.api.Upgrade;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -16,43 +14,23 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(value = Upgrade.class, priority = 2000)
 public abstract class UpgradeMixin {
-    @ModifyVariable(
-            method = {"<init>"},
-            at = @At("HEAD"),
-            ordinal = 1,
-            argsOnly = true
-    )
-    private static String useless$captureName(String name) {
-        MekanismAccelerationState.name = name;
-        return name;
-    }
-
-    @ModifyVariable(
-            method = {"<init>"},
-            at = @At("HEAD"),
-            ordinal = 1,
-            argsOnly = true
-    )
-    private static int useless$maxUpgrade(int original) {
-        return !"speed".equals(MekanismAccelerationState.name)
-                && !"energy".equals(MekanismAccelerationState.name)
-                ? original : MekUtils.getMaxUpgrade();
-    }
-
     /**
-     * maxStack is captured when the enum is constructed. Return the live config
-     * value for runtime reads too, including config reloads.
+     * Override on read rather than changing the enum field at construction: Forge loads
+     * the world's (or remote server's) config after Mekanism can initialize this enum.
      */
     @Inject(method = "getMax", at = @At("HEAD"), cancellable = true, remap = false)
     private void useless$getMax(CallbackInfoReturnable<Integer> cir) {
         Upgrade self = (Upgrade) (Object) this;
         if (self == Upgrade.SPEED || self == Upgrade.ENERGY) {
-            cir.setReturnValue(MekUtils.getMaxUpgrade());
+            int override = MekUtils.getMaxUpgradeOverride();
+            if (override > 0) {
+                cir.setReturnValue(override);
+            }
         }
     }
 
     /**
-     * NBT loading reads the captured maxStack field directly, bypassing getMax().
+     * NBT loading reads maxStack directly. Let it use the same effective limit as installation.
      */
     @Redirect(
             method = "buildMap",

@@ -8,6 +8,7 @@ import com.sorrowmist.useless.content.recipe.AlloyFurnaceRecipeCatalog;
 import com.sorrowmist.useless.content.recipe.AdapterUtils;
 import com.sorrowmist.useless.content.recipe.CountedIngredient;
 import com.sorrowmist.useless.content.recipe.LongSizedFluidIngredient;
+import com.sorrowmist.useless.content.recipe.MoldRequirementDisplay;
 import com.sorrowmist.useless.init.ModBlocks;
 import com.sorrowmist.useless.init.ModTags;
 import com.sorrowmist.useless.core.config.AlloyFurnaceTierRules;
@@ -431,12 +432,21 @@ public class AdvancedAlloyFurnaceRecipeCategory implements IRecipeCategory<Alloy
                    });
         }
 
-        // Each independent mold requirement gets its own mandatory JEI slot.
-        List<Ingredient> molds = recipe.molds();
+        // A grouped mold remains a required catalyst with all of its original alternatives.
+        var molds = MoldRequirementDisplay.group(recipe.molds());
         for (int index = 0; index < molds.size(); index++) {
+            var mold = molds.get(index);
+            int count = mold.count();
             builder.addSlot(RecipeIngredientRole.CATALYST, moldSlotX(molds.size(), index), MOLD_SLOT_Y)
-                   .addIngredients(molds.get(index))
-                   .addRichTooltipCallback((slot, tooltip) -> HostileNetworksJeiRecipes.addDetails(tooltip, entry));
+                   .addItemStacks(countedMoldDisplay(mold.ingredient(), count))
+                   .setCustomRenderer(VanillaTypes.ITEM_STACK, ItemStackCountRenderer.INSTANCE)
+                   .addRichTooltipCallback((slot, tooltip) -> {
+                       if (count > 1) {
+                           tooltip.add(Component.translatable("jei.useless_mod.tooltip.amount", formatCount(count))
+                                   .withStyle(ChatFormatting.GRAY));
+                       }
+                       HostileNetworksJeiRecipes.addDetails(tooltip, entry);
+                   });
         }
     }
 
@@ -607,6 +617,24 @@ public class AdvancedAlloyFurnaceRecipeCategory implements IRecipeCategory<Alloy
         float spacing = Math.min(MOLD_SLOT_SPACING,
                 (MOLD_SLOT_END_X - MOLD_SLOT_START_X) / (float) (count - 1));
         return Math.round(MOLD_SLOT_START_X + index * spacing);
+    }
+
+    private static List<ItemStack> countedMoldDisplay(Ingredient mold, int count) {
+        ItemStack[] matches = mold.getItems();
+        List<ItemStack> display = new ArrayList<>(matches.length);
+        for (ItemStack stack : matches) {
+            if (stack != null && !stack.isEmpty()) {
+                display.add(stack.getCount() == count ? stack : stack.copyWithCount(count));
+            }
+        }
+        if (display.isEmpty()) {
+            ItemStack representative = AdapterUtils.itemRepresentative(mold);
+            if (representative != null && !representative.isEmpty()) {
+                representative.setCount(count);
+                display.add(representative);
+            }
+        }
+        return display;
     }
 
     private static IRecipeSlotBuilder addKeyStack(IRecipeLayoutBuilder builder,

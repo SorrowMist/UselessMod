@@ -185,22 +185,14 @@ public class PatternEncodingLogicMixin implements PendingOmniversalPatternHolder
         uselessMod$pendingOmniversalRecipe = null;
         uselessMod$pendingOmniversalSourceId = null;
 
-        // 样板生成后立即移交同网格的多方块合金炉样板总成，玩家无需再手动搬运。
-        // 移交成功后清空终端槽位，使终端保持「已上传」的语义；不存在可接收的总成或
-        // 全部总成已满时保留样板，玩家仍可按原有方式自行取出。此处仍处于
-        // onChangeInventory 回调内，AppEngInternalInventory.notifyingChanges 已为 true，
-        // 因此回写槽位与写入总成均不会再次触发本回调。
-        // 提示在槽位清空之后发送：玩家看到的顺序应为「样板已进入多方块合金炉」，
-        // 而不是先收到提示、再看到槽位被清空。
-        // 上传总开关：关闭时样板留在编码终端内，由玩家自行取出，
-        // 与引入自动上传之前的行为完全一致。此处样板已写入槽位、pending 已清空，
-        // 因此直接返回即可，不需要额外的回滚。
-        if (!ConfigManager.isOmniversalPatternAutoUploadEnabled()) {
-            return;
-        }
+        // Forge Tianshu's AE2 mode checks this slot after super.encode(): leave the converted
+        // pattern available for native routing when disabled or skipped. An empty slot after a
+        // successful upload/duplicate prevents the native menu from starting its provider UI.
+        if (!ConfigManager.isOmniversalPatternAutoUploadEnabled()) return;
 
-        ServerPlayer player = PatternUploadNotice.resolvePlayer(this, host);
         OmniversalPatternUploader.Result result = OmniversalPatternUploader.upload(host, omniversal);
+        if (result.outcome() == OmniversalPatternUploader.Outcome.SKIPPED) return;
+        ServerPlayer player = PatternUploadNotice.resolvePlayer(this, host);
         if (result.outcome() == OmniversalPatternUploader.Outcome.UPLOADED) {
             encodedPatternInv.setItemDirect(0, ItemStack.EMPTY);
             PatternUploadNotice.notifyUploaded(player, result.target());

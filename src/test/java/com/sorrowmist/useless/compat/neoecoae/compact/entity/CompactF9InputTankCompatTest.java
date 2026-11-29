@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-/** Runs unchanged against both the declared ECO dependency and the reported runtime jar. */
+/** Exercises the native long-backed hatch while retaining the compact external capacity. */
 class CompactF9InputTankCompatTest {
     @BeforeAll
     static void bootstrap() {
@@ -28,11 +28,11 @@ class CompactF9InputTankCompatTest {
     }
 
     @Test
-    void nativeTankIsSharedAndCoolingMutationsDirtyTheRealHost() throws Exception {
+    void nativeTankIsSharedAndCoolingMutationsDirtyTheRealHost() {
         var source = createHatch();
         var nativeTank = source.sharedTank();
         var changes = new AtomicInteger();
-        source.initializeSharedTank(128_000, changes::incrementAndGet);
+        source.initializeSharedTank(changes::incrementAndGet);
         var otherHost = createHatch();
         otherHost.shareTankWith(source);
         var handler = new CompactF9FluidHandler(nativeTank,
@@ -53,24 +53,19 @@ class CompactF9InputTankCompatTest {
         assertEquals(100, otherHost.sharedTank().drain(100, FluidAction.EXECUTE).getAmount());
         assertEquals(127_900, nativeTank.getFluidAmount());
         assertEquals(2, changes.get());
-        // On modern ECO, also check its independent long counter, not just the int view.
-        try {
-            assertEquals(127_900L, nativeTank.getClass().getMethod("getStoredAmount").invoke(nativeTank));
-        } catch (NoSuchMethodException legacyEco) {
-            assertEquals(128_000, nativeTank.getCapacity());
-        }
+        assertEquals(127_900L, nativeTank.getStoredAmount());
     }
 
     @Test
     void nativeTankRoundTripsAndAcceptsLegacyFluidNbt() {
         var source = createHatch();
-        source.initializeSharedTank(128_000, () -> {});
+        source.initializeSharedTank(() -> {});
         var handler = new CompactF9FluidHandler(source.sharedTank(),
                 CompactF9FluidHandler.createFleetTank(8, () -> {}));
         handler.fill(new FluidStack(Fluids.WATER, 42_000), FluidAction.EXECUTE);
         var saved = source.sharedTank().writeToNBT(new CompoundTag());
         var restored = createHatch();
-        restored.initializeSharedTank(128_000, () -> {});
+        restored.initializeSharedTank(() -> {});
         restored.sharedTank().readFromNBT(saved);
         assertEquals(42_000, restored.sharedTank().getFluidAmount());
         assertEquals(42_000, restored.sharedTank().drain(50_000, FluidAction.SIMULATE).getAmount());
@@ -80,6 +75,22 @@ class CompactF9InputTankCompatTest {
         assertEquals(42_000, restored.sharedTank().getFluidAmount());
         assertEquals(42_000, restored.sharedTank().drain(50_000, FluidAction.EXECUTE).getAmount());
         assertTrue(restored.sharedTank().isEmpty());
+    }
+
+    @Test
+    void reducingTheExternalCapacityDoesNotDiscardSavedNativeFluid() {
+        var source = createHatch();
+        long amount = (long) Integer.MAX_VALUE + 120_000;
+        source.sharedTank().add(new FluidStack(Fluids.WATER, 1), amount);
+        var restored = createHatch();
+        restored.sharedTank().readFromNBT(source.sharedTank().writeToNBT(new CompoundTag()));
+        var handler = new CompactF9FluidHandler(restored.sharedTank(),
+                CompactF9FluidHandler.createFleetTank(8, () -> {}));
+        assertEquals(amount, restored.sharedTank().getStoredAmount());
+        assertEquals(0, handler.fill(new FluidStack(Fluids.WATER, 1000), FluidAction.EXECUTE));
+        assertEquals(Integer.MAX_VALUE, handler.inputRecoveryHandler().drain(Integer.MAX_VALUE, FluidAction.EXECUTE).getAmount());
+        assertEquals(120_000, restored.sharedTank().getStoredAmount());
+        assertEquals(1000, handler.fill(new FluidStack(Fluids.WATER, 1000), FluidAction.EXECUTE));
     }
 
     private static ShadowFluidInputHatchBlockEntity createHatch() {

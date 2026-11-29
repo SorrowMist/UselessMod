@@ -76,12 +76,13 @@ public final class JEIPlugin implements IModPlugin {
     @Override
     public void registerRecipes(@NotNull IRecipeRegistration registration) {
         Level level = Minecraft.getInstance().level;
-        // JEMI imports a snapshot of JEI immediately after registration. Returning an empty
-        // list while waiting for the client tick loses the entire category in EMI.
-        List<AlloyFurnaceRecipeCatalog.Entry> recipes = level == null
-                ? List.of()
-                : HostileNetworksJeiRecipes.prepare(AlloyFurnaceRecipeCatalog.entries(level),
-                        !ModList.get().isLoaded("emi"));
+        // Native JEI may register before tags arrive; the ready snapshot is published via refresh.
+        // EMI waits for both packets, so its JEMI registration can import the full snapshot here.
+        List<AlloyFurnaceRecipeCatalog.Entry> recipes =
+                com.sorrowmist.useless.init.ClientSetup.prepareRecipeCatalogForViewer(level)
+                        ? HostileNetworksJeiRecipes.prepare(AlloyFurnaceRecipeCatalog.entries(level),
+                                !ModList.get().isLoaded("emi"))
+                        : List.of();
         registeredAlloyFurnaceRecipes.clear();
         for (AlloyFurnaceRecipeCatalog.Entry recipe : recipes) {
             registeredAlloyFurnaceRecipes.put(recipe.identity(), recipe);

@@ -31,8 +31,8 @@
   ],
   "reason": "Remaining exclusions have no matching Forge 1.20.1 release/API, are replaced bridges, or are already native behavior.",
   "replaced_bridges": {
-    "com/sorrowmist/useless/compat/extendedae/ExtendedAEPlusJeiCompat.java": "compat/eaep/ExtendedAEPlusJeiCompat.java uses the published EAEP 1.6.4 API.",
-    "com/sorrowmist/useless/content/recipe/adapters/eco/**": "compat/neoecoae/NeoEcoWorkstationRecipeAdapter.java preserves the native Forge 20.5.0 fields and processing time."
+    "com/sorrowmist/useless/compat/extendedae/ExtendedAEPlusJeiCompat.java": "compat/eaep/ExtendedAEPlusJeiCompat.java uses the shared Forge EAEP 1.6.3+ API.",
+    "com/sorrowmist/useless/content/recipe/adapters/eco/**": "compat/neoecoae/NeoEcoWorkstationRecipeAdapter.java reads the native Forge workstation fields and processing time."
   },
   "version_absent_features": {
     "expatternprovider:1.4.6": [

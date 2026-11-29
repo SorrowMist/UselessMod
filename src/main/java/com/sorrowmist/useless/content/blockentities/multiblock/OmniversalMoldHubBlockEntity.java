@@ -28,7 +28,6 @@ import com.sorrowmist.useless.core.component.MultiblockPartData;
 import com.sorrowmist.useless.world.inventory.ExternalInventoryStore;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,8 +40,6 @@ public final class OmniversalMoldHubBlockEntity extends BlockEntity implements M
             this::moldInventoryChanged);
     private final PagedMenuPageMemory pageMemory = new PagedMenuPageMemory(this::setChanged);
     private final Map<List<Ingredient>, Boolean> moldMatchCache = new HashMap<>();
-    @Nullable
-    private Map<Integer, ItemStack> cachedAvailableMolds;
     @Nullable
     private MoldMatcher.PreparedMolds cachedPreparedMolds;
     private int cachedActiveSlots = -1;
@@ -128,7 +125,7 @@ public final class OmniversalMoldHubBlockEntity extends BlockEntity implements M
         return containsMolds(ingredient == null ? List.of() : List.of(ingredient));
     }
 
-    /** Returns whether the active mold slots can satisfy every independent requirement. */
+    /** Checks one item per requirement without reserving or consuming shared molds. */
     public boolean containsMolds(List<Ingredient> requirements) {
         List<Ingredient> normalized = MoldMatcher.normalizeRequirements(requirements);
         if (normalized.isEmpty()) return true;
@@ -141,30 +138,20 @@ public final class OmniversalMoldHubBlockEntity extends BlockEntity implements M
         return matched;
     }
 
-    private Map<Integer, ItemStack> getPreparedMoldMap() {
-        if (cachedAvailableMolds == null) {
+    private MoldMatcher.PreparedMolds getPreparedMolds() {
+        if (cachedPreparedMolds == null) {
             int activeSlots = molds.getActiveSlots();
             Map<Integer, ItemStack> available = new LinkedHashMap<>();
             for (int slot = 0; slot < activeSlots; slot++) {
                 ItemStack mold = molds.getStackInSlot(slot);
-                if (!mold.isEmpty()) available.put(slot, mold.copy());
+                if (!mold.isEmpty()) available.put(slot, mold);
             }
-            cachedAvailableMolds = Collections.unmodifiableMap(available);
-        }
-        return cachedAvailableMolds;
-    }
-
-    private MoldMatcher.PreparedMolds getPreparedMolds() {
-        if (cachedPreparedMolds == null) {
-            cachedPreparedMolds = MoldMatcher.prepare(getPreparedMoldMap());
+            cachedPreparedMolds = MoldMatcher.prepare(available);
         }
         return cachedPreparedMolds;
     }
 
-    /**
-     * Tests the one-to-one assignment independently of inventory storage. Each available stack is
-     * one device slot, regardless of its item count; augmenting paths handle overlapping ingredients.
-     */
+    /** Stack counts are capacities; overlapping predicates still need distinct items. */
     public static boolean matchesMolds(List<Ingredient> requirements, List<ItemStack> available) {
         return MoldMatcher.matches(requirements, available);
     }
@@ -179,7 +166,6 @@ public final class OmniversalMoldHubBlockEntity extends BlockEntity implements M
         long catalogGeneration = AlloyFurnaceRecipeCatalog.generation();
         if (cachedActiveSlots != activeSlots || cachedRecipeCatalogGeneration != catalogGeneration) {
             moldMatchCache.clear();
-            cachedAvailableMolds = null;
             cachedPreparedMolds = null;
             cachedActiveSlots = activeSlots;
             cachedRecipeCatalogGeneration = catalogGeneration;
@@ -188,7 +174,6 @@ public final class OmniversalMoldHubBlockEntity extends BlockEntity implements M
 
     private void moldInventoryChanged() {
         moldMatchCache.clear();
-        cachedAvailableMolds = null;
         cachedPreparedMolds = null;
         if (externalInventoryLoaded && level != null && !level.isClientSide) {
             ExternalInventoryStore.save(level, inventoryReference, molds, level.registryAccess());
@@ -267,7 +252,6 @@ public final class OmniversalMoldHubBlockEntity extends BlockEntity implements M
         pendingLegacyInventory = tag.contains("Molds")
                 ? tag.getCompound("Molds").copy() : null;
         moldMatchCache.clear();
-        cachedAvailableMolds = null;
         cachedPreparedMolds = null;
         cachedActiveSlots = -1;
         cachedRecipeCatalogGeneration = -1L;

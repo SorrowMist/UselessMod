@@ -26,19 +26,14 @@ class ExposedPatternBusBlockEntityTest {
     }
 
     @Test
-    void domainMembershipKeepsDispatchOnTheHost() throws ReflectiveOperationException {
+    void domainMembershipKeepsDispatchOnTheHost() {
         var bus = createBus(mock(IManagedGridNode.class, RETURNS_SELF));
         var owner = new CompactCraftingCluster(BlockPos.ZERO, BlockPos.ZERO);
         bus.joinPatternDomain(owner);
 
         assertSame(owner, bus.getCluster());
         assertTrue(owner.getPatternBuses().contains(bus));
-        try {
-            var domainBuses = owner.getClass().getMethod("getPatternDomainBuses");
-            assertTrue(((List<?>) domainBuses.invoke(owner)).contains(bus));
-        } catch (NoSuchMethodException olderEco) {
-            // The declared ECO dependency predates domain filtering; also validate with newer ECO.
-        }
+        assertTrue(owner.getPatternDomainBuses().contains(bus));
         assertTrue(bus.isBusy());
         assertTrue(bus.getAvailablePatterns().isEmpty());
     }
@@ -82,6 +77,35 @@ class ExposedPatternBusBlockEntityTest {
         bus.onChangeInventory(bus.getPatternSlotInventory(), 637);
         verify(first).onChangeInventory(firstInventory, 629);
         verify(second).onChangeInventory(secondInventory, 7);
+    }
+
+    @Test
+    void terminalViewRefreshesIfAnyBusResizesBeforeTheNextServerTick() {
+        var first = mock(ECOCraftingPatternBusBlockEntity.class);
+        var second = mock(ECOCraftingPatternBusBlockEntity.class);
+        var originalFirst = mock(InternalInventory.class);
+        var resizedFirst = mock(InternalInventory.class);
+        var secondInventory = mock(InternalInventory.class);
+        when(originalFirst.size()).thenReturn(504);
+        when(resizedFirst.size()).thenReturn(630);
+        when(secondInventory.size()).thenReturn(504);
+        when(first.getPatternSlotCount()).thenReturn(504);
+        when(second.getPatternSlotCount()).thenReturn(504);
+        when(first.getTerminalPatternInventory()).thenReturn(originalFirst);
+        when(second.getTerminalPatternInventory()).thenReturn(secondInventory);
+        var bus = createBus(mock(IManagedGridNode.class, RETURNS_SELF));
+        bus.bind(List.of(first, second), mock(IManagedGridNode.class));
+        var original = bus.getTerminalPatternInventory();
+        assertSame(original, bus.getTerminalPatternInventory());
+        assertEquals(1008, original.size());
+
+        when(first.getPatternSlotCount()).thenReturn(630);
+        when(first.getTerminalPatternInventory()).thenReturn(resizedFirst);
+
+        var resized = bus.getTerminalPatternInventory();
+        assertNotSame(original, resized);
+        assertEquals(1008, original.size());
+        assertEquals(1134, resized.size());
     }
 
     @Test

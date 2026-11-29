@@ -12,6 +12,7 @@ import mezz.jei.api.forge.ForgeTypes;
 import mezz.jei.api.ingredients.IIngredientRenderer;
 import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.ITypedIngredient;
+import mezz.jei.api.runtime.IIngredientManager;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
@@ -33,12 +34,20 @@ public final class AEKeyEmiStack extends JemiStack<AEKeyJeiIngredients.KeyIngred
     private static <T> EmiStack nativeStack(IIngredientType<T> type, Object value) {
         if (type == VanillaTypes.ITEM_STACK || type == ForgeTypes.FLUID_STACK)
             return JemiUtil.getStack(type, value);
-        if (JemiPlugin.runtime == null) return null;
-        var manager = JemiPlugin.runtime.getIngredientManager();
+        var manager = registeredNativeManager(type);
+        if (manager == null) return null;
         // Native custom ingredients are also bridged by JemiUtil now. Construct the identity
         // view directly rather than recursively converting the same chemical into another AE key.
         return new JemiStack<>(type, manager.getIngredientHelper(type), manager.getIngredientRenderer(type),
                 type.getIngredientClass().cast(value));
+    }
+
+    private static IIngredientManager registeredNativeManager(IIngredientType<?> type) {
+        var runtime = JemiPlugin.runtime;
+        if (runtime == null) return null;
+        var manager = runtime.getIngredientManager();
+        // An AE converter can exist without a JEI registration (e.g. LightningKey with EMI).
+        return manager.getRegisteredIngredientTypes().contains(type) ? manager : null;
     }
     /** Preserve native JEI ghost-drag/filter semantics after EMI changes a stack's amount. */
     public Optional<ITypedIngredient<?>> nativeTypedIngredient() {
@@ -49,8 +58,9 @@ public final class AEKeyEmiStack extends JemiStack<AEKeyJeiIngredients.KeyIngred
         return converted == null ? Optional.empty() : nativeTypedIngredient(converted.type(), converted.value());
     }
     private static <T> Optional<ITypedIngredient<?>> nativeTypedIngredient(IIngredientType<T> type, Object value) {
-        return JemiPlugin.runtime.getIngredientManager()
-                .createTypedIngredient(type, type.getIngredientClass().cast(value)).map(typed -> typed);
+        var manager = registeredNativeManager(type);
+        return manager == null ? Optional.empty()
+                : manager.createTypedIngredient(type, type.getIngredientClass().cast(value)).map(typed -> typed);
     }
     @Override public AEKeyEmiStack copy() {
         var copy = new AEKeyEmiStack(new AEKeyJeiIngredients.KeyIngredient(ingredient.key(), Math.max(1, amount)));

@@ -19,7 +19,9 @@ import com.sorrowmist.useless.core.component.UComponents;
 import com.sorrowmist.useless.init.ModItems;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.tags.TagKey;
@@ -28,6 +30,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraftforge.fluids.FluidStack;
 import com.sorrowmist.useless.compat.forge1201.fluid.FluidIngredient;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -35,7 +38,6 @@ import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
@@ -86,54 +88,45 @@ public final class OmniversalPatternEncoding {
         return encodeProcessingPattern(sourcePattern, processing, entry, level);
     }
 
-    /**
-     * 用重新解析出的配方身份重编码一张既有的万象样板。
-     *
-     * <p>失效样板自身的 AE payload 仍然完好，失效的只是它绑定的配方身份。这里把该 payload
-     * 当作普通 {@link AEProcessingPattern} 传入 {@link #encode}，从而自然绕过「拒绝二次包装
-     * 万象样板」的守卫，而不必放宽那条守卫、影响常规调用方。</p>
-     *
-     * <p>payload 无法解析或重编码失败时返回 {@link ItemStack#EMPTY}，由调用方保留原栈。</p>
-     */
-    public static ItemStack reencodeExisting(
-            ItemStack existing, AlloyFurnaceRecipeCatalog.Entry entry, Level level) {
-        if (existing == null || existing.isEmpty() || entry == null || level == null) {
-            return ItemStack.EMPTY;
-        }
-        AEItemKey definition = AEItemKey.of(existing);
-        if (definition == null) {
-            return ItemStack.EMPTY;
-        }
-        AEProcessingPattern source;
+    @Nullable
+    static AEProcessingPattern readProcessingPayload(ItemStack stack) {
+        if (!NativeProcessingPatterns.hasPayload(stack)) return null;
         try {
-            source = new AEProcessingPattern(definition);
+            AEItemKey definition = AEItemKey.of(stack);
+            return definition == null ? null : new AEProcessingPattern(definition);
         } catch (RuntimeException exception) {
-            // 连 AE payload 都读不出来就没有可复用的输入，交给调用方计为无法修复。
+            return null;
+        }
+    }
+
+    /** Rebinds the saved native processing payload, keeping its concrete input and output keys. */
+    static ItemStack reencodeExisting(ItemStack existing, AEProcessingPattern source,
+                                      AlloyFurnaceRecipeCatalog.Entry entry, Level level) {
+        if (source == null) return ItemStack.EMPTY;
+        try {
+            return encodeProcessingPattern(existing, source, entry, level);
+        } catch (RuntimeException exception) {
+            // A cached recipe may still exist after its requirements or the native payload became incompatible.
             return ItemStack.EMPTY;
         }
-        return encode(existing, source, entry, level);
     }
 
     /**
-     * Detects decodable patterns whose payload or item-id input semantics no longer match the
-     * current recipe. Prefer the stable recipe id: the old fingerprint/payload may itself have
-     * been widened. Missing, ambiguous or unencodable recipes are left to decode validation.
+     * Detects decodable patterns whose inputs or item-id input semantics no longer match the
+     * current recipe. Accept one common integer scale and ignore output differences: dynamic
+     * outputs such as HNN predictions may carry a player-selected subtype, not the catalog sample.
+     * The stable recipe id wins over an older fingerprint. Unresolved or unencodable recipes are
+     * left to decode validation.
      */
     public static boolean isStale(ItemStack stack, Level level) {
         if (stack == null || stack.isEmpty() || level == null) return false;
-        AEItemKey definition = AEItemKey.of(stack);
-        if (definition == null) return false;
-        OmniversalPatternData data = ComponentAccess.get(definition, UComponents.OMNIVERSAL_PATTERN_DATA.get());
+        OmniversalPatternData data = ComponentAccess.get(stack, UComponents.OMNIVERSAL_PATTERN_DATA.get());
         if (data == null) return false;
 
-        AlloyFurnaceRecipeCatalog.Entry current = resolveCurrentEntry(level, data).orElse(null);
+        AlloyFurnaceRecipeCatalog.Entry current = OmniversalPatternRepair.resolveEntryByRecipeId(level, data);
         if (current == null) {
-            AEProcessingPattern source;
-            try {
-                source = new AEProcessingPattern(definition);
-            } catch (RuntimeException exception) {
-                return true;
-            }
+            AEProcessingPattern source = readProcessingPayload(stack);
+            if (source == null) return true;
             Optional<AlloyFurnaceRecipeCatalog.Entry> resolved =
                     data.version() < OmniversalPatternData.TAG_INPUT_VERSION
                             ? AlloyFurnaceRecipeCatalog.resolveLegacyPattern(
@@ -148,49 +141,90 @@ public final class OmniversalPatternEncoding {
         try {
             rebuilt = reencodeFromRecipe(current, level);
         } catch (RuntimeException exception) {
-            // A recipe beyond native AE2's encoding limits is not automatically repairable.
+            // A recipe beyond native AE2's encoding limits is not repairable via the current recipe.
             return false;
         }
-        return !rebuilt.isEmpty() && !hasSameSemantics(stack, rebuilt);
+        return !rebuilt.isEmpty() && !hasSameSemantics(stack, data, rebuilt);
     }
 
-    /** Compare only native AE2 payload and id-only inputs, not unrelated item NBT or fingerprints. */
-    static boolean hasSameSemantics(ItemStack existing, ItemStack rebuilt) {
-        if (!NativeProcessingPatterns.hasPayload(existing) || !NativeProcessingPatterns.hasPayload(rebuilt)) {
-            return false;
-        }
-        OmniversalPatternData oldData = ComponentAccess.get(existing, UComponents.OMNIVERSAL_PATTERN_DATA.get());
+    /** Compare the Forge AE2 input payload and id-only input slots, never the output NBT. */
+    static boolean hasSameSemantics(ItemStack existing, OmniversalPatternData oldData, ItemStack rebuilt) {
+        if (oldData == null || !NativeProcessingPatterns.hasPayload(existing)
+                || !NativeProcessingPatterns.hasPayload(rebuilt)) return false;
         OmniversalPatternData newData = ComponentAccess.get(rebuilt, UComponents.OMNIVERSAL_PATTERN_DATA.get());
-        if (oldData == null || newData == null) return false;
+        if (newData == null) return false;
 
-        // Compare NBT directly: never round-trip long chemical/key amounts through int ItemStacks.
-        return Objects.equals(existing.getTag().get("in"), rebuilt.getTag().get("in"))
-                && Objects.equals(existing.getTag().get("out"), rebuilt.getTag().get("out"))
-                && normalizedSlots(oldData.itemIdInputSlots()).equals(normalizedSlots(newData.itemIdInputSlots()));
+        // Native AE2 15 stores each full key and its long amount (#) in a compound under root in.
+        return sameInputsScaled(existing.getTag().getList("in", Tag.TAG_COMPOUND),
+                oldData.itemIdInputSlots(), rebuilt.getTag().getList("in", Tag.TAG_COMPOUND),
+                newData.itemIdInputSlots());
     }
 
-    private static List<Integer> normalizedSlots(List<Integer> slots) {
-        if (slots == null || slots.isEmpty()) return List.of();
-        List<Integer> copy = new ArrayList<>(slots);
-        copy.sort(null);
-        return copy;
-    }
-
-    /** Resolve by recipe id within the recorded source first, then uniquely across the catalog. */
-    private static Optional<AlloyFurnaceRecipeCatalog.Entry> resolveCurrentEntry(
-            Level level, OmniversalPatternData data) {
-        ResourceLocation recipeId = data.recipeId();
-        if (recipeId == null) return Optional.empty();
-        List<AlloyFurnaceRecipeCatalog.Entry> matched = new ArrayList<>();
-        for (AlloyFurnaceRecipeCatalog.Entry entry : AlloyFurnaceRecipeCatalog.entries(level, data.sourceId())) {
-            if (recipeId.equals(entry.identity().recipeId())) matched.add(entry);
+    private static boolean sameInputsScaled(ListTag stored, List<Integer> storedIdOnly,
+                                            ListTag base, List<Integer> baseIdOnly) {
+        long baseMinimum = minimumInputAmount(base);
+        long storedMinimum = minimumInputAmount(stored);
+        if (baseMinimum <= 0 || storedMinimum <= 0 || storedMinimum % baseMinimum != 0) return false;
+        if (stored.equals(base)) {
+            return storedIdOnly.equals(baseIdOnly)
+                    || storedIdOnly.containsAll(baseIdOnly) && baseIdOnly.containsAll(storedIdOnly);
         }
-        if (matched.isEmpty()) {
-            for (AlloyFurnaceRecipeCatalog.Entry entry : AlloyFurnaceRecipeCatalog.entries(level)) {
-                if (recipeId.equals(entry.identity().recipeId())) matched.add(entry);
+        if (storedIdOnly.size() != baseIdOnly.size()) return false;
+
+        // The smallest positive amount must have the same scale as everything else. Deriving the
+        // scale before matching handles repeated keys without committing to an ambiguous pair.
+        long scale = storedMinimum / baseMinimum;
+        boolean[] matched = new boolean[base.size()];
+        int inputSlot = 0;
+        int idOnlyMatches = 0;
+        for (int i = 0; i < stored.size(); i++) {
+            CompoundTag input = stored.getCompound(i);
+            if (input.isEmpty()) continue; // AE2 represents sparse slots with empty compounds.
+            boolean idOnly = storedIdOnly.contains(inputSlot++);
+            long amount = input.getLong("#");
+            if (amount % scale != 0) return false;
+            long normalizedAmount = amount / scale;
+            int match = -1;
+            int baseSlot = 0;
+            for (int j = 0; j < base.size(); j++) {
+                CompoundTag candidate = base.getCompound(j);
+                if (candidate.isEmpty()) continue;
+                // Item-id flags index AE2's condensed inputs, not sparse terminal positions.
+                boolean baseIdOnlySlot = baseIdOnly.contains(baseSlot++);
+                if (!matched[j] && idOnly == baseIdOnlySlot && candidate.getLong("#") == normalizedAmount
+                        && sameInputKey(input, candidate)) {
+                    match = j;
+                    break;
+                }
             }
+            if (match < 0) return false;
+            matched[match] = true;
+            if (idOnly) idOnlyMatches++;
         }
-        return matched.size() == 1 ? Optional.of(matched.get(0)) : Optional.empty();
+        for (int slot = 0; slot < base.size(); slot++) {
+            if (!matched[slot] && !base.getCompound(slot).isEmpty()) return false;
+        }
+        return idOnlyMatches == storedIdOnly.size();
+    }
+
+    private static long minimumInputAmount(ListTag inputs) {
+        long minimum = 0;
+        for (int slot = 0; slot < inputs.size(); slot++) {
+            CompoundTag input = inputs.getCompound(slot);
+            if (input.isEmpty()) continue;
+            long amount = input.getLong("#");
+            if (amount <= 0) return 0;
+            if (minimum == 0 || amount < minimum) minimum = amount;
+        }
+        return minimum;
+    }
+
+    private static boolean sameInputKey(CompoundTag input, CompoundTag expected) {
+        if (input.size() != expected.size()) return false;
+        for (String key : input.getAllKeys()) {
+            if (!key.equals("#") && !input.get(key).equals(expected.get(key))) return false;
+        }
+        return true;
     }
 
     /**

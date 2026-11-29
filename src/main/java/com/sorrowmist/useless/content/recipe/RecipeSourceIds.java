@@ -75,6 +75,7 @@ public final class RecipeSourceIds {
     public static final String BOTANY_POTS = "botanypots";
     /** Ex Deorum 的桶堆肥、桶混合、流体转化与坩埚熔化配方。 */
     public static final String EX_DEORUM = "exdeorum";
+    public static final String ANVILCRAFT = "anvilcraft";
 
     private RecipeSourceIds() {
     }
@@ -136,6 +137,7 @@ public final class RecipeSourceIds {
         if (name.endsWith(".hostilenetworks")) return HOSTILE_NETWORKS;
         if (name.endsWith(".apothicflux")) return APOTHIC_FLUX;
         if (name.endsWith(".fluxnetworks")) return FLUX_NETWORKS;
+        if (name.endsWith(".anvilcraft")) return ANVILCRAFT;
         if (name.endsWith(".mekanism") || name.endsWith(".generators")) return MEKANISM;
         return UNKNOWN;
     }

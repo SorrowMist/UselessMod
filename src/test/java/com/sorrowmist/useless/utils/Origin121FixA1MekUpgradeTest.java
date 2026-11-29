@@ -1,17 +1,20 @@
 package com.sorrowmist.useless.utils;
 
+import com.electronwill.nightconfig.core.CommentedConfig;
 import com.sorrowmist.useless.InventoryTestBootstrap;
 import com.sorrowmist.useless.core.config.ConfigManager;
 import mekanism.api.Upgrade;
 import mekanism.common.config.MekanismConfig;
 import mekanism.common.tile.component.TileComponentUpgrade;
 import mekanism.common.tile.interfaces.IUpgradeTile;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraftforge.fml.ModList;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
 import java.lang.reflect.Field;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -20,7 +23,8 @@ class Origin121FixA1MekUpgradeTest {
     @BeforeAll static void bootstrap() throws ClassNotFoundException {
         InventoryTestBootstrap.initialize();
         try (var mods = mockStatic(ModList.class)) {
-            mods.when(ModList::get).thenReturn(mock(ModList.class));
+            var modList = mock(ModList.class);
+            mods.when(ModList::get).thenReturn(modList);
             Class.forName(ConfigManager.class.getName());
         }
     }
@@ -56,6 +60,7 @@ class Origin121FixA1MekUpgradeTest {
     @Test void ratiosFollowEachEffectiveUpgradeMaxRatherThanEightOrTheConfigCap() throws Exception {
         try (var caps = new EffectiveCaps(16, 64); var config = config(3, 2, 4)) {
             config.when(ConfigManager::getLoadedMaxUpgrade).thenReturn(32);
+            config.when(ConfigManager::isUpgradeCountModificationEnabled).thenReturn(true);
             var tile = tile(8, 16, true);
             assertEquals(Math.pow(30.0, -0.5), MekUtils.time(tile), 1e-12);
             assertEquals(10.0 * Math.pow(20.0, -0.25), MekUtils.electricity(tile), 1e-12);
@@ -84,13 +89,41 @@ class Origin121FixA1MekUpgradeTest {
         }
     }
 
-    @Test void loadedDynamicCapRemainsLiveInsteadOfBeingFrozenAtStartup() {
-        try (var config = mockStatic(ConfigManager.class)) {
-            config.when(ConfigManager::getLoadedMaxUpgrade).thenReturn(16, 64, 32);
-            assertEquals(16, MekUtils.getMaxUpgrade());
-            assertEquals(64, MekUtils.getMaxUpgrade());
-            assertEquals(32, MekUtils.getMaxUpgrade());
+    @Test void loadedServerConfigControlsTheDynamicCap() {
+        var spec = ConfigManager.SERVER_SPEC;
+        assertFalse(spec.isLoaded());
+        assertNull(ConfigManager.getLoadedMaxUpgrade());
+        var worldConfig = CommentedConfig.inMemory();
+        spec.correct(worldConfig);
+        try {
+            spec.setConfig(worldConfig);
+            assertTrue(ConfigManager.isUpgradeCountModificationEnabled());
+            assertEquals(16, MekUtils.getMaxUpgradeOverride());
+
+            worldConfig.set("mekanism_upgrade.max_upgrade", 64);
+            spec.setConfig(worldConfig);
+            assertEquals(64, MekUtils.getMaxUpgradeOverride());
+
+            worldConfig.set("mekanism_upgrade.enable_upgrade_count_modification", false);
+            spec.setConfig(worldConfig);
+            assertEquals(0, MekUtils.getMaxUpgradeOverride(), "Return control to Mekanism when disabled");
+        } finally {
+            spec.setConfig(null);
         }
+    }
+
+    @Test void optingOutRestoresNativeCapsWithoutDisablingTheSpeedBoost() throws Exception {
+        assertEquals(10, ConfigManager.getTimeMultiplier());
+        assertEquals(8, Upgrade.SPEED.getMax());
+        assertEquals(8, Upgrade.ENERGY.getMax());
+        try (var caps = new EffectiveCaps(8, 8); var config = config(10, 1, 1)) {
+            config.when(ConfigManager::isUpgradeCountModificationEnabled).thenReturn(false);
+            assertEquals(0.01, MekUtils.time(tile(8, 0, true)), 1e-12);
+        }
+
+        var saved = new CompoundTag();
+        Upgrade.saveMap(Map.of(Upgrade.SPEED, 16, Upgrade.ENERGY, 16, Upgrade.FILTER, 2), saved);
+        assertEquals(Map.of(Upgrade.SPEED, 8, Upgrade.ENERGY, 8, Upgrade.FILTER, 1), Upgrade.buildMap(saved));
     }
 
     /** Simulates effective caps after Forge/UpgradesReborn mixins without loading a mod launcher. */

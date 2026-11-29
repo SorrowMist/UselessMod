@@ -63,8 +63,7 @@ public final class ThermostatHeatCompat {
         // 决定行为：关着的时候报告 300K，配合下面的大导热系数，几乎不参与任何交换。
         event.registerBlockEntity(HEAT, ModBlockEntities.TEMPERATURE_REGULATOR.get(),
                 (blockEntity, side) -> adapter(blockEntity));
-        // 安装「主动驱动」；未装 Mekanism 时这个钩子保持 null，主代码的 tick 就是空操作。
-        ThermostatHeatHook.driver = ThermostatHeatCompat::drive;
+        ThermostatHeatHook.registerMekanismDriver(ThermostatHeatCompat::drive);
     }
 
     private static IHeatHandler adapter(ThermostatBlockEntity thermostat) {

@@ -1,7 +1,6 @@
 package com.sorrowmist.useless.compat.neoecoae.compact.provider;
 
 import appeng.api.crafting.IPatternDetails;
-import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import cn.dancingsnow.neoecoae.api.ECOPatternInsertionResult;
@@ -18,18 +17,22 @@ import java.util.UUID;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** One grid service forwarding the compact fleet's patterns to native ECO buses. */
-public final class CompactPatternProvider implements ICraftingProvider, IECOPatternStorage,
+public final class CompactPatternProvider implements IECOPatternStorage,
         ECOJobAwareCraftingProvider, ECOFastPathDispatchProvider, ECOParallelCraftingProvider {
     private final List<ECOCraftingPatternBusBlockEntity> buses = new ArrayList<>();
+    private Map<IPatternDetails, ECOCraftingPatternBusBlockEntity> patternOwners = Map.of();
 
     public void bind(List<ECOCraftingPatternBusBlockEntity> newBuses) {
         buses.clear();
         buses.addAll(newBuses);
+        patternOwners = Map.of();
     }
 
     public boolean isEmpty() {
@@ -42,14 +45,18 @@ public final class CompactPatternProvider implements ICraftingProvider, IECOPatt
 
     @Override
     public List<IPatternDetails> getAvailablePatterns() {
-        Set<IPatternDetails> union = new LinkedHashSet<>();
+        if (buses.isEmpty()) return List.of();
+        Map<IPatternDetails, ECOCraftingPatternBusBlockEntity> owners = new LinkedHashMap<>();
         for (ECOCraftingPatternBusBlockEntity bus : buses) {
             // 20.5 defers decoding after insertion. The buses have no grid node to notify
             // this host when decoding finishes, so publish a current native snapshot here.
             bus.refreshPatternDetailsForCatalog();
-            union.addAll(bus.getAvailablePatterns());
+            for (IPatternDetails pattern : bus.getAvailablePatterns()) {
+                owners.putIfAbsent(pattern, bus);
+            }
         }
-        return List.copyOf(union);
+        patternOwners = owners;
+        return List.copyOf(owners.keySet());
     }
 
     @Override
@@ -60,7 +67,7 @@ public final class CompactPatternProvider implements ICraftingProvider, IECOPatt
     @Override
     public boolean pushPattern(IPatternDetails details, KeyCounter[] inputs, @Nullable UUID jobId) {
         for (ECOCraftingPatternBusBlockEntity bus : buses) {
-            if (bus.pushPattern(details, inputs, jobId)) {
+            if (bus.pushPatternSlow(details, inputs, jobId)) {
                 return true;
             }
         }
@@ -69,24 +76,14 @@ public final class CompactPatternProvider implements ICraftingProvider, IECOPatt
 
     @Override
     public @Nullable Preparation eco$prepareFastPath(ECOBatchDispatchContext context) {
-        for (ECOCraftingPatternBusBlockEntity bus : buses) {
-            Preparation prepared = bus.eco$prepareFastPath(context);
-            if (prepared != null) {
-                return prepared;
-            }
-        }
-        return null;
+        var owner = patternOwners.get(context.pattern());
+        return owner == null ? null : owner.eco$prepareFastPath(context);
     }
 
     @Override
     public @Nullable ExactPreparation eco$prepareExactFastPath(ECOBatchDispatchContext context, BigInteger requested) {
-        for (ECOCraftingPatternBusBlockEntity bus : buses) {
-            ExactPreparation prepared = bus.eco$prepareExactFastPath(context, requested);
-            if (prepared != null) {
-                return prepared;
-            }
-        }
-        return null;
+        var owner = patternOwners.get(context.pattern());
+        return owner == null ? null : owner.eco$prepareExactFastPath(context, requested);
     }
 
     // The native CPU uses this ordinary-path contract to retain the job ID for non-bus providers.

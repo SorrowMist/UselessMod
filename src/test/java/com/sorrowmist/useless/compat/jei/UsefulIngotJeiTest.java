@@ -12,6 +12,7 @@ import com.sorrowmist.useless.content.recipe.AlloyFurnaceRecipeIdentity;
 import com.sorrowmist.useless.content.recipe.LongSizedFluidIngredient;
 import com.sorrowmist.useless.compat.forge1201.fluid.FluidIngredient;
 import io.netty.buffer.Unpooled;
+import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.forge.ForgeTypes;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.builder.IRecipeSlotBuilder;
@@ -24,6 +25,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.material.Fluids;
@@ -162,12 +164,41 @@ class UsefulIngotJeiTest {
         assertEquals(7, result.getTag().getInt("grade"));
     }
 
+    @Test void moldAlternativesRenderOneSlotWithTheRepeatedQuantity() {
+        var first = Ingredient.of(Items.PISTON, Items.STICKY_PISTON);
+        var second = Ingredient.of(Items.ANVIL);
+        var recipe = new AdvancedAlloyFurnaceRecipe(ID, List.of(), List.of(), List.of(),
+                List.of(new ItemStack(Items.DIAMOND)), List.of(), List.of(), 10L, 100, Ingredient.EMPTY, 0,
+                List.of(first, second, Ingredient.of(Items.STICKY_PISTON, Items.PISTON)),
+                AlloyFurnaceMode.NORMAL, AdvancedAlloyFurnaceRecipe.NO_EXPLICIT_TIER);
+        var slots = layout(recipe).stream().filter(slot -> slot.role == RecipeIngredientRole.CATALYST && slot.x >= 89).toList();
+        assertEquals(2, slots.size());
+        var repeated = slots.get(0).builder;
+        verify(repeated).addItemStacks(argThat(stacks -> stacks.size() == 2
+                && stacks.get(0).is(Items.PISTON) && stacks.get(1).is(Items.STICKY_PISTON)
+                && stacks.stream().allMatch(stack -> stack.getCount() == 2)));
+        verify(repeated).setCustomRenderer(VanillaTypes.ITEM_STACK, ItemStackCountRenderer.INSTANCE);
+        verify(slots.get(1).builder).addItemStacks(argThat(stacks -> stacks.size() == 1
+                && stacks.get(0).is(Items.ANVIL) && stacks.get(0).getCount() == 1));
+        assertEquals(1, first.getItems()[0].getCount());
+
+        var callback = ArgumentCaptor.forClass(IRecipeSlotRichTooltipCallback.class);
+        verify(repeated).addRichTooltipCallback(callback.capture());
+        var tooltip = mock(ITooltipBuilder.class);
+        callback.getValue().onRichTooltip(mock(IRecipeSlotView.class), tooltip);
+        var text = ArgumentCaptor.forClass(Component.class);
+        verify(tooltip).add(text.capture());
+        var translation = assertInstanceOf(TranslatableContents.class, text.getValue().getContents());
+        assertEquals("jei.useless_mod.tooltip.amount", translation.getKey());
+        assertArrayEquals(new Object[] {"2"}, translation.getArgs());
+    }
+
     private static List<Slot> layout(AdvancedAlloyFurnaceRecipe recipe) {
         var slots = new ArrayList<Slot>();
         var builder = mock(IRecipeLayoutBuilder.class);
         when(builder.addSlot(any(), anyInt(), anyInt())).thenAnswer(call -> {
             var slot = mock(IRecipeSlotBuilder.class, RETURNS_SELF);
-            slots.add(new Slot(call.getArgument(0), call.getArgument(2), slot));
+            slots.add(new Slot(call.getArgument(0), call.getArgument(1), call.getArgument(2), slot));
             return slot;
         });
         // Exercise the real setRecipe without constructing a Minecraft window or mod block icon.
@@ -179,5 +210,5 @@ class UsefulIngotJeiTest {
         return slots;
     }
 
-    private record Slot(RecipeIngredientRole role, int y, IRecipeSlotBuilder builder) { }
+    private record Slot(RecipeIngredientRole role, int x, int y, IRecipeSlotBuilder builder) { }
 }

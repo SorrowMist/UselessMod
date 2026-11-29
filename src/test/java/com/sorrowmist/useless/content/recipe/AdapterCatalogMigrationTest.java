@@ -14,13 +14,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.SmeltingRecipe;
+import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.fml.ModList;
 import org.junit.jupiter.api.*;
 import org.mockito.ArgumentCaptor;
 
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -50,21 +50,51 @@ class AdapterCatalogMigrationTest {
         var broken = new BrokenClass();
         var badRow = new OneBadRow();
         var healthy = new Good();
-        for (var adapter : List.of(broken, badRow, healthy)) AdapterGuards.rememberSource(adapter, "testmod");
-        Class<?> sourceClass = Class.forName(AlloyFurnaceRecipeCatalog.class.getName() + "$AdapterSource");
-        var ctor = sourceClass.getDeclaredConstructor(IRecipeAdapter.class, String.class); ctor.setAccessible(true);
-        List<Object> sources = new ArrayList<>();
-        for (var adapter : List.of(broken, badRow, healthy)) sources.add(ctor.newInstance(adapter, "testmod"));
-        List<RecipeHolder<?>> holders = List.of(new RecipeHolder<>(id("bad"), mock(SmeltingRecipe.class)),
-                new RecipeHolder<>(id("good"), mock(SmeltingRecipe.class)));
-        var collect = AlloyFurnaceRecipeCatalog.class.getDeclaredMethod("collectConverted", List.class,
-                Collection.class, Level.class, List.class); collect.setAccessible(true);
-        List<Object> output = new ArrayList<>();
-        collect.invoke(null, sources, holders, null, output);
-        assertEquals(3, output.size()); // both healthy rows plus the later valid row from OneBadRow
+        var manager = manager();
+        for (IRecipeAdapter<?> adapter : List.of(broken, badRow, healthy)) {
+            manager.registerAdapter(adapter, "testmod");
+        }
+        RecipeManager recipes = mock(RecipeManager.class);
+        var bad = mock(SmeltingRecipe.class);
+        when(bad.getId()).thenReturn(id("bad"));
+        var good = mock(SmeltingRecipe.class);
+        when(good.getId()).thenReturn(id("good"));
+        when(recipes.getRecipes()).thenReturn(List.of(bad, good));
+        Level level = mock(Level.class);
+        when(level.getRecipeManager()).thenReturn(recipes);
+        when(level.registryAccess()).thenReturn(RegistryAccess.EMPTY);
+        try (var registry = mockStatic(AlloyFurnaceRecipeManager.class);
+             var mods = mockStatic(ModList.class)) {
+            mods.when(ModList::get).thenReturn(mock(ModList.class));
+            registry.when(AlloyFurnaceRecipeManager::getInstance).thenReturn(manager);
+            var ids = AlloyFurnaceRecipeCatalog.entries(level).stream()
+                    .map(entry -> entry.identity().recipeId()).toList();
+            assertEquals(List.of(id("external_good"), id("healthy_bad"), id("healthy_good")), ids);
+        } finally {
+            AlloyFurnaceRecipeCatalog.discardSnapshot(recipes);
+        }
         assertTrue(AdapterGuards.isDisabled(broken, "getRecipeClass"));
         assertFalse(AdapterGuards.isDisabled(badRow, "convertAll"));
         assertEquals(1, AdapterGuards.skippedItems(badRow, "convertAll"));
+    }
+
+    @Test void droppingAClientCatalogKeepsTheIntegratedServersCatalogReady() {
+        var clientManager = new RecipeManager();
+        var serverManager = new RecipeManager();
+        Level client = mock(Level.class);
+        Level server = mock(Level.class);
+        when(client.getRecipeManager()).thenReturn(clientManager);
+        when(server.getRecipeManager()).thenReturn(serverManager);
+        try (var mods = mockStatic(ModList.class)) {
+            mods.when(ModList::get).thenReturn(mock(ModList.class));
+            AlloyFurnaceRecipeCatalog.prewarm(server);
+            AlloyFurnaceRecipeCatalog.prewarm(client);
+            AlloyFurnaceRecipeCatalog.discardSnapshot(clientManager);
+            assertFalse(AlloyFurnaceRecipeCatalog.isReady(client));
+            assertTrue(AlloyFurnaceRecipeCatalog.isReady(server));
+        } finally {
+            AlloyFurnaceRecipeCatalog.discardSnapshot(serverManager);
+        }
     }
 
     @Test void fingerprintLinkageFailureSkipsOneRecipeWithoutAbandoningTheCatalog() throws Exception {
@@ -102,7 +132,9 @@ class AdapterCatalogMigrationTest {
     private static class Good implements IRecipeAdapter<SmeltingRecipe> {
         @Override public Class<SmeltingRecipe> getRecipeClass() { return SmeltingRecipe.class; }
         @Override public ItemStack getMoldItem() { return new ItemStack(Items.STONE); }
-        @Override public List<AdvancedAlloyFurnaceRecipe> convertAll(RecipeHolder<SmeltingRecipe> holder, Level level) { return List.of(converted()); }
+        @Override public List<AdvancedAlloyFurnaceRecipe> convertAll(RecipeHolder<SmeltingRecipe> holder, Level level) {
+            return List.of(converted(id("healthy_" + holder.id().getPath())));
+        }
     }
     private static final class ExplicitSource extends Good {
         @Override public String sourceId() { throw new NoSuchMethodError("must not query explicit registration"); }
@@ -116,7 +148,7 @@ class AdapterCatalogMigrationTest {
     private static final class OneBadRow extends Good {
         @Override public List<AdvancedAlloyFurnaceRecipe> convertAll(RecipeHolder<SmeltingRecipe> holder, Level level) {
             if (holder.id().getPath().equals("bad")) throw new IllegalArgumentException("bad external row");
-            return super.convertAll(holder, level);
+            return List.of(converted(id("external_" + holder.id().getPath())));
         }
     }
     private static AlloyFurnaceRecipeManager manager() throws Exception {
@@ -124,7 +156,10 @@ class AdapterCatalogMigrationTest {
     }
     private static ResourceLocation id(String path) { return new ResourceLocation("test", path); }
     private static AdvancedAlloyFurnaceRecipe converted() {
-        return new AdvancedAlloyFurnaceRecipe(id("converted"), List.of(new CountedIngredient(Ingredient.of(Items.IRON_INGOT), 1)),
+        return converted(id("converted"));
+    }
+    private static AdvancedAlloyFurnaceRecipe converted(ResourceLocation recipeId) {
+        return new AdvancedAlloyFurnaceRecipe(recipeId, List.of(new CountedIngredient(Ingredient.of(Items.IRON_INGOT), 1)),
                 List.of(), List.of(new ItemStack(Items.GOLD_INGOT)), List.of(), 10, 20, Ingredient.EMPTY, 0,
                 Ingredient.of(Items.STONE), AlloyFurnaceMode.NORMAL);
     }

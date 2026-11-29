@@ -3,7 +3,7 @@ package com.sorrowmist.useless.compat.eaep;
 import com.extendedae_plus.util.uploadPattern.RecipeTypeNameConfig;
 import net.minecraftforge.fml.ModList;
 
-/** Client-side search bridge verified against ExtendedAE-Plus 1.6.4 for Forge 1.20.1. */
+/** Client-side search bridge for the published ExtendedAE-Plus Forge 1.20.1 API. */
 public final class ExtendedAEPlusJeiCompat {
     public static final String ALLOY_FURNACE_SEARCH_KEY = "Omni Alloy Furnace";
 
@@ -18,16 +18,16 @@ public final class ExtendedAEPlusJeiCompat {
         try {
             SearchApi.preset();
             return true;
-        } catch (NoClassDefFoundError | NoSuchMethodError unavailable) {
-            // Older EAEP versions have a different API. Never break ordinary AE2 transfer.
+        } catch (LinkageError unavailable) {
+            // An incompatible optional integration must not break the AE2 transfer.
             return false;
         }
     }
 
     private static final class SearchApi {
         static void preset() {
-            // 1.6.4 removed ExtendedAEPatternUploadUtil. This entry point also respects
-            // the user's aliases, and EAEP consumes/clears the preset after an upload.
+            // Both Forge 1.6.3 and 1.6.4 expose this API. They already use RecipeTypeNameConfig,
+            // unlike NeoForge 1.6.3. This applies aliases and EAEP consumes the preset on upload.
             RecipeTypeNameConfig.setLastProcessingName(ALLOY_FURNACE_SEARCH_KEY);
         }
     }

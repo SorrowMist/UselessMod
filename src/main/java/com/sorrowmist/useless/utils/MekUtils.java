@@ -17,34 +17,26 @@ public class MekUtils {
 
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final int DEFAULT_MAX_UPGRADE = 16;
-    private static volatile int startupMaxUpgrade = -1;
+    private static final int NO_UPGRADE_COUNT_OVERRIDE = 0;
 
     /**
-     * Reads max_upgrade from the single owning config source. The TOML fallback
-     * is only used while Mekanism's Upgrade enum is being constructed, which
-     * happens before Forge finishes loading the server config.
+     * Returns the configured override, or zero to leave Mekanism's cap untouched.
+     * Forge's loaded server config wins over the legacy global TOML fallback.
      */
-    public static int getMaxUpgrade() {
+    public static int getMaxUpgradeOverride() {
         Integer loaded = ConfigManager.getLoadedMaxUpgrade();
         if (loaded != null) {
-            return loaded;
+            return ConfigManager.isUpgradeCountModificationEnabled() ? loaded : NO_UPGRADE_COUNT_OVERRIDE;
         }
-
-        int cached = startupMaxUpgrade;
-        if (cached < 0) {
-            synchronized (MekUtils.class) {
-                cached = startupMaxUpgrade;
-                if (cached < 0) {
-                    cached = readStartupMaxUpgrade();
-                    startupMaxUpgrade = cached;
-                }
-            }
-        }
-        return cached;
+        return StartupUpgradeCount.OVERRIDE;
     }
 
-    private static int readStartupMaxUpgrade() {
-        Path path = FMLPaths.CONFIGDIR.get().resolve("useless_mod-server.toml");
+    private static int readStartupUpgradeCountOverride() {
+        Path configDirectory = FMLPaths.CONFIGDIR.get();
+        if (configDirectory == null) {
+            return DEFAULT_MAX_UPGRADE;
+        }
+        Path path = configDirectory.resolve("useless_mod-server.toml");
         if (!Files.isRegularFile(path)) {
             return DEFAULT_MAX_UPGRADE;
         }
@@ -53,6 +45,9 @@ public class MekUtils {
             config.load();
             Config section = config.get("mekanism_upgrade");
             if (section != null) {
+                if (Boolean.FALSE.equals(section.get("enable_upgrade_count_modification"))) {
+                    return NO_UPGRADE_COUNT_OVERRIDE;
+                }
                 Object raw = section.get("max_upgrade");
                 if (raw instanceof Number number) {
                     int value = number.intValue();
@@ -62,10 +57,14 @@ public class MekUtils {
                 }
             }
         } catch (RuntimeException exception) {
-            LOGGER.debug("Unable to read mekanism_upgrade.max_upgrade from {}; using {}",
+            LOGGER.debug("Unable to read the Mekanism upgrade limit from {}; using {}",
                     path, DEFAULT_MAX_UPGRADE, exception);
         }
         return DEFAULT_MAX_UPGRADE;
+    }
+
+    private static final class StartupUpgradeCount {
+        private static final int OVERRIDE = readStartupUpgradeCountOverride();
     }
 
     /** Uses the effective per-type cap, including dynamic caps supplied by other mods. */

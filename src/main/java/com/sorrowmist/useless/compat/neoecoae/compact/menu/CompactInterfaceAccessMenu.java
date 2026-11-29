@@ -1,49 +1,55 @@
 package com.sorrowmist.useless.compat.neoecoae.compact.menu;
 
-import cn.dancingsnow.neoecoae.gui.crafting.CraftingInterfaceUI;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.factory.BlockUIMenuType.BlockUIHolder;
 import com.lowdragmc.lowdraglib.gui.factory.UIFactory;
 import com.sorrowmist.useless.UselessMod;
+import com.sorrowmist.useless.compat.neoecoae.compact.entity.CompactC9BlockEntity;
 import com.sorrowmist.useless.compat.neoecoae.compact.entity.CompactF9BlockEntity;
+import com.sorrowmist.useless.compat.neoecoae.compact.entity.CompactL9BlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.entity.BlockEntity;
 
-/** Opens ECO's own crafting interface layout and keeps its native menu holder and slot protocol. */
-public final class CompactPatternAccessMenu {
+/** Separate LDLib factory for the alternate ECO interface, with no change to world block states. */
+public final class CompactInterfaceAccessMenu {
     private static final UIFactory<BlockUIHolder> FACTORY = new UIFactory<>(
-            new ResourceLocation(UselessMod.MODID, "compact_crafting_interface")) {
+            new ResourceLocation(UselessMod.MODID, "compact_communication_interface")) {
         @Override
         protected com.lowdragmc.lowdraglib.gui.modular.ModularUI createUITemplate(BlockUIHolder holder, Player player) {
-            if (!(player.level().getBlockEntity(holder.pos) instanceof CompactF9BlockEntity host)
-                    || !canAccess(player, host)) return null;
-            return CraftingInterfaceUI.create(host.compactCraftingInterface(), player).nativeUI(holder);
+            var host = player.level().getBlockEntity(holder.pos);
+            if (!canAccess(player, host)) return null;
+            var ui = host instanceof CompactC9BlockEntity c9 ? c9.createCommunicationPortUI(holder)
+                    : host instanceof CompactF9BlockEntity f9 ? f9.createCommunicationPortUI(holder)
+                    : host instanceof CompactL9BlockEntity l9 ? l9.createCommunicationPortUI(holder) : null;
+            return ui == null ? null : ui.nativeUI(holder);
         }
 
         @Override
         protected BlockUIHolder readHolderFromSyncData(FriendlyByteBuf buffer) {
-            return new BlockUIHolder(net.minecraft.client.Minecraft.getInstance().player, buffer.readBlockPos());
+            return BlockUIHolder.readFromSyncData(net.minecraft.client.Minecraft.getInstance().player, buffer);
         }
 
         @Override
         protected void writeHolderToSyncData(FriendlyByteBuf buffer, BlockUIHolder holder) {
-            buffer.writeBlockPos(holder.pos);
+            holder.writeToSyncData(buffer);
         }
     };
 
-    private CompactPatternAccessMenu() {}
+    private CompactInterfaceAccessMenu() {}
 
     public static void register() {
         UIFactory.register(FACTORY);
     }
 
-    public static void open(ServerPlayer player, CompactF9BlockEntity host) {
+    public static void open(ServerPlayer player, BlockEntity host) {
         if (canAccess(player, host)) FACTORY.openUI(new BlockUIHolder(player, host.getBlockPos()), player);
     }
 
-    static boolean canAccess(Player player, CompactF9BlockEntity host) {
+    static boolean canAccess(Player player, BlockEntity host) {
+        if (host == null) return false;
         BlockPos pos = host.getBlockPos();
         return !host.isRemoved() && host.getLevel() == player.level()
                 && player.level().hasChunkAt(pos)

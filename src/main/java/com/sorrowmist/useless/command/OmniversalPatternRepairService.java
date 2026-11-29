@@ -1,20 +1,14 @@
 package com.sorrowmist.useless.command;
 
-import appeng.api.crafting.IPatternDetails;
-import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.inventories.InternalInventory;
 import appeng.api.networking.IGrid;
-import appeng.api.stacks.AEItemKey;
-import appeng.crafting.pattern.AEProcessingPattern;
 import appeng.helpers.patternprovider.PatternContainer;
 import appeng.items.tools.powered.WirelessTerminalItem;
 import com.sorrowmist.useless.compat.AE2Compat;
 import com.sorrowmist.useless.compat.forge1201.component.ComponentAccess;
 import com.sorrowmist.useless.content.blockentities.AdvancedAlloyFurnaceBlockEntity;
 import com.sorrowmist.useless.content.blockentities.multiblock.MePatternAssemblyBlockEntity;
-import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.OmniversalPatternDetails;
-import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.OmniversalPatternEncoding;
-import com.sorrowmist.useless.content.recipe.AlloyFurnaceRecipeCatalog;
+import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.OmniversalPatternRepair;
 import com.sorrowmist.useless.core.component.OmniversalPatternData;
 import com.sorrowmist.useless.core.component.UComponents;
 import com.sorrowmist.useless.init.ModItems;
@@ -32,22 +26,13 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
-import java.util.function.BiConsumer;
-import java.util.function.IntFunction;
 
 /**
  * 扫描并修复 AE 网格上失效的万象样板。
  *
- * <p>失效的权威判定与样板 tooltip 红字同源：{@link PatternDetailsHelper#decodePattern} 的
- * 结果不是 {@link OmniversalPatternDetails}（含返回 {@code null} 或抛异常）。判定为失效的
- * 样板会按当前配方目录重新匹配配方并重编码，然后就地写回原槽位。仍可解码但 payload 或
- * item-id 输入槽语义已失真的样板同样参与修复；重建结果一致时不写回。</p>
- *
- * <p>命令只覆盖 AE 网络上已通电的机器：单方块高级合金炉与多方块 ME 样板总成。玩家背包
- * 与终端内尚未上传的样板不在扫描范围内。机器载入时可直接调用与网格无关的
- * {@link #repairSlots}，复用相同的判定与重建逻辑。</p>
+ * <p>这是样板修复的唯一入口：机器载入存档时不会自动重建。预览使用相同的判定与重建逻辑，
+ * 但不会写回槽位。扫描覆盖 AE 网络上已通电的合金炉与样板总成，不涉及玩家背包或终端。</p>
  */
 public final class OmniversalPatternRepairService {
     private static final int MAX_DETAILS = 3;
@@ -124,10 +109,10 @@ public final class OmniversalPatternRepairService {
                 }
 
                 scanned++;
-                if (!needsRepair(stack, level)) continue;
+                if (!OmniversalPatternRepair.needsRepair(stack, level)) continue;
                 invalid++;
 
-                ItemStack replacement = rebuild(stack, level);
+                ItemStack replacement = OmniversalPatternRepair.rebuild(stack, level);
                 if (replacement.isEmpty()) {
                     unresolved++;
                     if (details.size() < MAX_DETAILS) {
@@ -149,179 +134,13 @@ public final class OmniversalPatternRepairService {
             }
 
             if (dirty && machine instanceof AdvancedAlloyFurnaceBlockEntity furnace) {
-                // 单方块炉的 setItemDirect 不会触发刷新，需显式重建。
-                // 多方块总成由 RecoverableItemStackHandler 的 inventoryChanged 回调自动刷新。
+                // 让命令写回的样板立即发布到 AE 网格；总成已有自己的库存变更回调。
                 furnace.onPatternsRebuilt();
             }
         }
 
         return RepairResult.success(
                 new RepairReport(scanned, invalid, repaired, unresolved, skipped), details);
-    }
-
-    /** Shared by the grid command and machine-load repair; never treats ordinary patterns as stale. */
-    public static boolean needsRepair(ItemStack stack, Level level) {
-        if (stack == null || stack.isEmpty() || level == null
-                || !stack.is(ModItems.OMNIVERSAL_PATTERN.get())) {
-            return false;
-        }
-        return !isValid(stack, level) || OmniversalPatternEncoding.isStale(stack, level);
-    }
-
-    /** Rebuild against the current recipe, preserving the original stack when reconstruction fails. */
-    public static ItemStack rebuild(ItemStack stack, Level level) {
-        if (stack == null || stack.isEmpty() || level == null
-                || !stack.is(ModItems.OMNIVERSAL_PATTERN.get())) {
-            return ItemStack.EMPTY;
-        }
-        OmniversalPatternData data = ComponentAccess.get(stack, UComponents.OMNIVERSAL_PATTERN_DATA.get());
-        if (data == null) return ItemStack.EMPTY;
-        try {
-            ItemStack rebuilt = reencode(stack, data, level);
-            if (!rebuilt.isEmpty()) rebuilt.setCount(stack.getCount());
-            return rebuilt;
-        } catch (RuntimeException exception) {
-            // Malformed payloads and recipes beyond native AE2 limits must not abort a load tick.
-            return ItemStack.EMPTY;
-        }
-    }
-
-    /**
-     * Repairs active pattern slots in place and returns the number actually written, without any
-     * grid/power requirement. Null, non-pattern, unresolved and byte-identical stacks are untouched.
-     *
-     * <p>Call once on the server after NBT/external inventory binding and after
-     * {@link AlloyFurnaceRecipeCatalog#isReady(Level)} becomes true. Keep the caller's pending flag
-     * set and retry on subsequent ticks while the catalog is not ready; zero does not mean the
-     * catalog was ready. Re-arm on chunk reload or external inventory replacement. Scan only active
-     * pattern slots, not recovery slots. Batch/suppress per-slot storage and pattern callbacks, then
-     * persist and refresh once if the returned count is positive. The single-block source runs this
-     * after deferred task loading; the multiblock source runs it before provider refresh/execution.</p>
-     */
-    public static int repairSlots(int slotCount, IntFunction<ItemStack> getter,
-                                  BiConsumer<Integer, ItemStack> setter, Level level) {
-        if (slotCount <= 0 || getter == null || setter == null || level == null
-                || level.isClientSide || !AlloyFurnaceRecipeCatalog.isReady(level)) {
-            return 0;
-        }
-        int repaired = 0;
-        for (int slot = 0; slot < slotCount; slot++) {
-            ItemStack stack = getter.apply(slot);
-            if (!needsRepair(stack, level)) continue;
-            ItemStack replacement = rebuild(stack, level);
-            if (replacement.isEmpty() || ItemStack.isSameItemSameTags(stack, replacement)) continue;
-            setter.accept(slot, replacement);
-            repaired++;
-        }
-        return repaired;
-    }
-
-    /** 判定一张万象样板当前是否可正常解码。 */
-    private static boolean isValid(ItemStack stack, Level level) {
-        try {
-            IPatternDetails decoded = PatternDetailsHelper.decodePattern(stack, level);
-            return decoded instanceof OmniversalPatternDetails;
-        } catch (RuntimeException exception) {
-            return false;
-        }
-    }
-
-    /**
-     * 按当前配方目录重解析并重编码；任一步失败返回 {@link ItemStack#EMPTY}。
-     *
-     * <p>绑定配方若仍能由 {@code recipeId} 唯一定位，就以该配方**当前的输入输出**重建
-     * payload——配方被改动（输入变化）而失效的样板只能这样修复。只有 recipeId 无法唯一
-     * 定位时才退回用旧 payload 做内容匹配，复用旧 payload 重编码。</p>
-     */
-    private static ItemStack reencode(ItemStack stack, OmniversalPatternData data, Level level) {
-        Optional<AlloyFurnaceRecipeCatalog.Entry> byRecipeId = resolveEntryByRecipeId(data, level);
-        if (byRecipeId.isPresent()) {
-            ItemStack rebuilt = OmniversalPatternEncoding.reencodeFromRecipe(byRecipeId.get(), level);
-            if (!rebuilt.isEmpty()) return rebuilt;
-        }
-
-        AEItemKey definition = AEItemKey.of(stack);
-        if (definition == null) return ItemStack.EMPTY;
-
-        AEProcessingPattern source;
-        try {
-            source = new AEProcessingPattern(definition);
-        } catch (RuntimeException exception) {
-            return ItemStack.EMPTY;
-        }
-
-        Optional<AlloyFurnaceRecipeCatalog.Entry> entry = resolveEntry(data, source, level);
-        return entry.map(value -> OmniversalPatternEncoding.reencodeExisting(stack, value, level))
-                .orElse(ItemStack.EMPTY);
-    }
-
-    /**
-     * 仅按 {@code recipeId} 定位当前配方：忽略指纹与旧 payload，返回唯一匹配项。
-     *
-     * <p>优先在样板记录的 {@code sourceId} 范围内查找，找不到再退到全目录；命中数不为 1
-     * （无匹配或存在歧义）时返回空，交由内容匹配回退处理。</p>
-     */
-    private static Optional<AlloyFurnaceRecipeCatalog.Entry> resolveEntryByRecipeId(
-            OmniversalPatternData data, Level level) {
-        var recipeId = data.recipeId();
-        if (recipeId == null) return Optional.empty();
-
-        List<AlloyFurnaceRecipeCatalog.Entry> matched = new ArrayList<>();
-        for (AlloyFurnaceRecipeCatalog.Entry entry : AlloyFurnaceRecipeCatalog.entries(level, data.sourceId())) {
-            if (recipeId.equals(entry.identity().recipeId())) matched.add(entry);
-        }
-        if (matched.isEmpty()) {
-            for (AlloyFurnaceRecipeCatalog.Entry entry : AlloyFurnaceRecipeCatalog.entries(level)) {
-                if (recipeId.equals(entry.identity().recipeId())) matched.add(entry);
-            }
-        }
-        return matched.size() == 1 ? Optional.of(matched.get(0)) : Optional.empty();
-    }
-
-    /**
-     * 按稳健性递减的顺序回查当前配方目录。
-     *
-     * <p>首选按 {@code sourceId + identity} 精确匹配（旧版样板必须走 legacy 指纹算法）；
-     * 其次退到不带画像的身份匹配；最后按样板内容模糊匹配候选，并以确定性评分取首个。</p>
-     */
-    private static Optional<AlloyFurnaceRecipeCatalog.Entry> resolveEntry(
-            OmniversalPatternData data, AEProcessingPattern source, Level level) {
-        Optional<AlloyFurnaceRecipeCatalog.Entry> entry =
-                data.version() < OmniversalPatternData.TAG_INPUT_VERSION
-                        ? AlloyFurnaceRecipeCatalog.resolveLegacyPattern(
-                                level, data.sourceId(), data.identity(), source, data.version())
-                        : AlloyFurnaceRecipeCatalog.resolvePattern(
-                                level, data.sourceId(), data.identity(), source);
-        if (entry.isPresent()) return entry;
-
-        entry = AlloyFurnaceRecipeCatalog.resolve(level, data.sourceId(), data.identity());
-        if (entry.isPresent()) return entry;
-
-        entry = AlloyFurnaceRecipeCatalog.resolve(level, data.identity());
-        if (entry.isPresent()) return entry;
-
-        // allowMissingOutputs=true 是该目录为 omniversal converter 预留的内容匹配模式。
-        return selectBest(AlloyFurnaceRecipeCatalog.findPatternCandidates(level, source, true));
-    }
-
-    /** 模具数多者优先，其次按 recipeId 字符串序，保证多次运行结果稳定。 */
-    private static Optional<AlloyFurnaceRecipeCatalog.Entry> selectBest(
-            List<AlloyFurnaceRecipeCatalog.Entry> candidates) {
-        AlloyFurnaceRecipeCatalog.Entry best = null;
-        for (AlloyFurnaceRecipeCatalog.Entry candidate : candidates) {
-            if (candidate == null || candidate.recipe() == null) continue;
-            if (best == null || compareEntries(candidate, best) < 0) best = candidate;
-        }
-        return Optional.ofNullable(best);
-    }
-
-    private static int compareEntries(AlloyFurnaceRecipeCatalog.Entry left,
-                                      AlloyFurnaceRecipeCatalog.Entry right) {
-        int moldComparison = Integer.compare(
-                right.recipe().molds().size(), left.recipe().molds().size());
-        if (moldComparison != 0) return moldComparison;
-        return left.identity().recipeId().toString()
-                .compareTo(right.identity().recipeId().toString());
     }
 
     /** 收集网格上已通电的两类目标机器，并按终端排序值升序排列以保证报告可复现。 */

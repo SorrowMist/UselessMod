@@ -1,5 +1,6 @@
 package com.sorrowmist.useless.compat.neoecoae;
 
+import appeng.api.networking.IGrid;
 import cn.dancingsnow.neoecoae.api.me.attachment.ECOCraftingJobAttachment;
 import cn.dancingsnow.neoecoae.api.me.lifecycle.ECOCraftingJobContext;
 import cn.dancingsnow.neoecoae.api.me.lifecycle.ECOCraftingJobResult;
@@ -9,12 +10,13 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /** Persists dynamic-output reservations through NeoECOAE's public job attachment API. */
 public final class NeoEcoDynamicJobAttachment implements ECOCraftingJobAttachment {
     private final UUID craftingJobId;
     private final Object cpu;
-    private final Object grid;
+    private final Supplier<IGrid> grid;
 
     public NeoEcoDynamicJobAttachment(ECOCraftingJobContext context) {
         this.craftingJobId = context.craftingJobId();
@@ -30,8 +32,7 @@ public final class NeoEcoDynamicJobAttachment implements ECOCraftingJobAttachmen
 
     @Override
     public CompoundTag save() {
-        // ECO 20.5.0 and AE2 15 persist native NBT without a registry lookup. The shared
-        // state manager retains its cross-version parameter but does not use it on Forge.
+        // Forge ECO and AE2 persist native NBT without a registry lookup.
         CompoundTag tag = DynamicPatternCpuStateManager.INSTANCE.writeEcoJob(craftingJobId, RegistryAccess.EMPTY);
         return tag == null ? new CompoundTag() : tag;
     }

@@ -66,14 +66,19 @@ class Origin121FixA2PatternSemanticsTest {
                 mock(AdvancedAlloyFurnaceRecipe.class), "avaritia");
     }
 
-    @Test void payloadAndIdOnlySlotDeltaMatterButFingerprintOrderingAndUnrelatedNbtDoNot() {
+    private static boolean sameSemantics(ItemStack existing, ItemStack rebuilt) {
+        return OmniversalPatternEncoding.hasSameSemantics(existing,
+                ComponentAccess.get(existing, UComponents.OMNIVERSAL_PATTERN_DATA.get()), rebuilt);
+    }
+
+    @Test void idOnlySlotDeltaMattersButFingerprintOrderingAndUnrelatedNbtDoNot() {
         var old = pattern(List.of(2, 0));
         var rebuilt = old.copy();
         metadata(rebuilt, OmniversalPatternData.CURRENT_VERSION, "new-fingerprint", List.of(0, 2));
         old.getOrCreateTag().putString("foreign:display", "keep this out of semantic comparison");
-        assertTrue(OmniversalPatternEncoding.hasSameSemantics(old, rebuilt));
+        assertTrue(sameSemantics(old, rebuilt));
         metadata(rebuilt, OmniversalPatternData.CURRENT_VERSION, "new-fingerprint", List.of());
-        assertFalse(OmniversalPatternEncoding.hasSameSemantics(old, rebuilt));
+        assertFalse(sameSemantics(old, rebuilt));
     }
 
     @Test void nativePayloadComparisonKeepsSubtypeNbtAndLongAmountsExactWithoutMutation() {
@@ -82,14 +87,39 @@ class Origin121FixA2PatternSemanticsTest {
         var rebuilt = old.copy();
         var input = rebuilt.getTag().getList("in", 10).getCompound(0);
         input.putLong("#", input.getLong("#") + 1L);
-        assertFalse(OmniversalPatternEncoding.hasSameSemantics(old, rebuilt));
+        assertFalse(sameSemantics(old, rebuilt));
         assertEquals(snapshot, old.getTag());
         rebuilt = old.copy();
         NativeProcessingPatterns.write(rebuilt,
                 List.of(new GenericStack(AEItemKey.of(subtype("gold")), 3_000_000_007L)),
                 List.of(new GenericStack(AEItemKey.of(Items.DIAMOND), 3_000_000_009L)));
-        assertFalse(OmniversalPatternEncoding.hasSameSemantics(old, rebuilt));
+        assertFalse(sameSemantics(old, rebuilt));
         assertEquals(snapshot, old.getTag());
+    }
+
+    @Test void reorderedScaledInputsIgnoreConcretePredictionOutputButRetainSlotSemantics() {
+        var stored = pattern(List.of(1));
+        var rebuilt = pattern(List.of(0));
+        var ore = AEItemKey.of(subtype("iron"));
+        var fuel = AEItemKey.of(Items.COAL);
+        var prediction = new ItemStack(Items.DIAMOND);
+        prediction.getOrCreateTagElement("data_model").putString("id", "hostilenetworks:zombie");
+        NativeProcessingPatterns.write(stored,
+                List.of(new GenericStack(fuel, 6), new GenericStack(ore, 9_000_000_021L)),
+                List.of(new GenericStack(AEItemKey.of(prediction), 9)));
+        NativeProcessingPatterns.write(rebuilt,
+                List.of(new GenericStack(ore, 3_000_000_007L), new GenericStack(fuel, 2)),
+                List.of(new GenericStack(AEItemKey.of(Items.DIAMOND), 1)));
+        var snapshot = stored.getTag().copy();
+
+        assertTrue(sameSemantics(stored, rebuilt));
+        assertEquals(snapshot, stored.getTag());
+
+        var wrongSlots = stored.copy();
+        metadata(wrongSlots, OmniversalPatternData.CURRENT_VERSION, "old-fingerprint", List.of(0));
+        assertFalse(sameSemantics(wrongSlots, rebuilt));
+        stored.getTag().getList("in", 10).getCompound(0).putLong("#", 8);
+        assertFalse(sameSemantics(stored, rebuilt));
     }
 
     @Test void stableRecipeIdWinsEvenWhenOldFingerprintStillResolves() {

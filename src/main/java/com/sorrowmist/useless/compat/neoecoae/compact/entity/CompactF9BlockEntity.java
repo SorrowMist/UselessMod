@@ -11,6 +11,7 @@ import appeng.api.orientation.BlockOrientation;
 import cn.dancingsnow.neoecoae.api.ECOTier;
 import cn.dancingsnow.neoecoae.api.ECOPatternInsertionResult;
 import cn.dancingsnow.neoecoae.api.IECOPatternStorage;
+import cn.dancingsnow.neoecoae.api.me.network.CraftingCapabilitySnapshot;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOBatchDispatchContext;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOFastPathDispatchProvider;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOJobAwareCraftingProvider;
@@ -20,8 +21,11 @@ import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingPatternBusBlock
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowPatternBusBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingSystemBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingWorkerBlockEntity;
+import cn.dancingsnow.neoecoae.gui.crafting.CraftingControllerPanelState;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NECraftingCluster;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NECraftingNetworkCluster;
+import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.factory.BlockUIMenuType.BlockUIHolder;
+import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.ModularUI;
 import com.sorrowmist.useless.compat.neoecoae.compact.NeoEcoCompactRegistry;
 import com.sorrowmist.useless.compat.neoecoae.compact.block.CompactTicker;
 import com.sorrowmist.useless.compat.neoecoae.compact.calculator.CompactHost;
@@ -35,6 +39,7 @@ import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowCraftingWorke
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowFluidInputHatchBlockEntity;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowFluidOutputHatchBlockEntity;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowNodeLink;
+import com.sorrowmist.useless.compat.neoecoae.compact.ui.CompactHostPanelState;
 import com.sorrowmist.useless.core.component.ExternalInventoryKind;
 import com.sorrowmist.useless.core.component.ExternalInventoryReference;
 import com.sorrowmist.useless.world.inventory.ExternalInventoryStore;
@@ -83,8 +88,8 @@ import java.util.Set;
  * {@link ExternalInventoryStore} 里那份 UUID 键控的外置存档中（见 {@link #PATTERN_BUS_KEY}）。</p>
  */
 public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
-        implements CompactHost<NECraftingCluster>, CompactTicker, ICraftingProvider,
-        ECOJobAwareCraftingProvider, ECOFastPathDispatchProvider, ECOParallelCraftingProvider {
+        implements CompactHost<NECraftingCluster>, CompactTicker, ECOJobAwareCraftingProvider,
+        ECOFastPathDispatchProvider, ECOParallelCraftingProvider {
 
 
     /** 与 ECO 自己的虚拟合成判定一致：恰好 8 台。 */
@@ -121,12 +126,12 @@ public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
     /** 八台主机共享的冷却液输入/输出池；每台集群都有自己的仓实体引用这两个池。 */
     private final ShadowFluidInputHatchBlockEntity fluidInputHatch;
     private final ShadowFluidOutputHatchBlockEntity fluidOutputHatch;
-    private final IFluidHandler fluidHandler;
+    private final CompactF9FluidHandler fluidHandler;
     @Nullable
     private NECraftingNetworkCluster compactNetworkCluster;
     private long lastCompactTick = Long.MIN_VALUE;
-    private int lastPatternContentRevision = Integer.MIN_VALUE;
-    private long lastPatternAuxiliaryRevision = Long.MIN_VALUE;
+    private CraftingCapabilitySnapshot rawVirtualSnapshot;
+    private CraftingCapabilitySnapshot finitePanelSnapshot;
 
     /** 对外代表 176 条影子总线的聚合总线；它的节点同样靠宿主节点显式接上网格。 */
     @Nullable
@@ -159,7 +164,7 @@ public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
                 NeoEcoCompactRegistry.SHADOW_FLUID_INPUT_HATCH.get(), pos, blockState);
         fluidOutputHatch = new ShadowFluidOutputHatchBlockEntity(
                 NeoEcoCompactRegistry.SHADOW_FLUID_OUTPUT_HATCH.get(), pos, blockState);
-        fluidInputHatch.initializeSharedTank(Math.multiplyExact(16_000, HOSTS), this::setChanged);
+        fluidInputHatch.initializeSharedTank(this::setChanged);
         fluidOutputHatch.tank = CompactF9FluidHandler.createFleetTank(HOSTS, this::setChanged);
         fluidHandler = new CompactF9FluidHandler(fluidInputHatch.sharedTank(), fluidOutputHatch.tank);
         getMainNode().setFlags(GridFlags.REQUIRE_CHANNEL);
@@ -270,21 +275,9 @@ public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
         }
         lastCompactTick = now;
         exposedBusLink.tick();
-        if (exposedBus != null) {
-            exposedBus.tick((firstSlot, count) -> {
-                if (craftingInterface != null) craftingInterface.getPatternPreviewSync().dirty(firstSlot, count);
-            });
-            int revision = exposedBus.getPatternContentRevision();
-            long auxiliaryRevision = exposedBus.getAuxiliaryRevision();
-            if (revision != lastPatternContentRevision || auxiliaryRevision != lastPatternAuxiliaryRevision) {
-                lastPatternContentRevision = revision;
-                lastPatternAuxiliaryRevision = auxiliaryRevision;
-                // 内容变了才需要回写外置存储；挂起一次写，等区块存盘/卸载时真正落盘。
-                patternStoreDirty = true;
-                setChanged();
-                // Ranges were marked above; let ECO refresh mapping/revision without dirtying every bus.
-                if (craftingInterface != null) craftingInterface.onPatternBusInventoryChanged(exposedBus, new int[0]);
-            }
+        if (exposedBus != null && exposedBus.tick()) {
+            patternStoreDirty = true;
+            setChanged();
         }
         if (craftingInterface != null) {
             craftingInterfaceLink.tick();
@@ -378,13 +371,8 @@ public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
         installExposedBus(level);
         CompactCraftingInterfaceBlockEntity management = compactCraftingInterface();
         craftingInterfaceLink.attach(management.getMainNode(), level, getMainNode());
+        cluster.addBlockEntity(management);
         management.updateCluster(cluster);
-        // 刚恢复的内容不计为「变化」：将版本基准对齐到当前值，避免存档载入时立即触发一次无谓写入。
-        // （是否确实需要写入外置存储由 restorePatternBusData 判断，它可区分「迁移」与「数据本就在存储中」两种情况。）
-        if (exposedBus != null) {
-            lastPatternContentRevision = exposedBus.getPatternContentRevision();
-            lastPatternAuxiliaryRevision = exposedBus.getAuxiliaryRevision();
-        }
         refreshPatternProvider();
 
     }
@@ -688,8 +676,6 @@ public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
         shadowHostLinks.clear();
         shadowBuses.clear();
         patternProvider.bind(List.of());
-        lastPatternContentRevision = Integer.MIN_VALUE;
-        lastPatternAuxiliaryRevision = Long.MIN_VALUE;
     }
 
     @Override
@@ -704,6 +690,37 @@ public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
     @Nullable
     public NECraftingNetworkCluster compactNetworkCluster() {
         return compactNetworkCluster;
+    }
+
+    public boolean hasBufferedVirtualCraftingCoolant() {
+        int remaining = VIRTUAL_COOLANT_PER_LANE_TICK;
+        for (var member : fleet) {
+            var host = member.getController();
+            if (host.getCoolant() > 0 && host.getCoolantMaxOverclock() >= MAX_OVERCLOCK_TIMES
+                    && host.hasLocalVirtualCraftingCoolant()) {
+                remaining -= host.getCoolant();
+                if (remaining <= 0) return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public CraftingCapabilitySnapshot getCapabilitySnapshot() {
+        var raw = super.getCapabilitySnapshot();
+        // Forge ECO has no virtual-display hook. Leave its worker-mode predicate intact so a
+        // queued virtual batch waits for coolant, but advertise the finite panel capacity meanwhile.
+        if (!raw.virtualMode() || hasBufferedVirtualCraftingCoolant()) return raw;
+        if (raw != rawVirtualSnapshot) {
+            rawVirtualSnapshot = raw;
+            finitePanelSnapshot = CompactHostPanelState.withoutVirtualCapacity(raw);
+        }
+        return finitePanelSnapshot;
+    }
+
+    @Override
+    public CraftingControllerPanelState getCraftingControllerPanelState() {
+        return CompactHostPanelState.levelNine(super.getCraftingControllerPanelState());
     }
 
     // ------------------------------------------------ 网格服务：样板提供者 / 样板存储
@@ -735,7 +752,7 @@ public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
 
     @Override
     public int eco$getAvailableParallelSlots() {
-        return patternProvider.eco$getAvailableParallelSlots();
+        return isBusy() ? 0 : 1;
     }
 
     @Override
@@ -746,7 +763,7 @@ public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
 
     @Override
     public boolean isBusy() {
-        return patternProvider.isBusy();
+        return cluster == null || !cluster.hasAvailableDispatchCandidate();
     }
 
     @Override
@@ -790,7 +807,7 @@ public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
 
     /** Used by the block interaction to recover an incorrectly inserted input coolant. */
     public IFluidHandler getInputRecoveryHandler() {
-        return ((CompactF9FluidHandler) fluidHandler).inputRecoveryHandler();
+        return fluidHandler.inputRecoveryHandler();
     }
 
     /** ECO's native interface retains its own menu cache while all pattern storage stays in the F9 fleet. */
@@ -801,6 +818,11 @@ public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
             craftingInterface.bindOwner(this);
         }
         return craftingInterface;
+    }
+
+    public @Nullable ModularUI createCommunicationPortUI(BlockUIHolder holder) {
+        if (!holder.player.level().isClientSide && exposedBus == null) return null;
+        return compactCraftingInterface().createUI(holder);
     }
 
     @RPCMethod

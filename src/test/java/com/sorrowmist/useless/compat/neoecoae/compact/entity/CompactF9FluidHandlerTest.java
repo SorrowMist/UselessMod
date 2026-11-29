@@ -1,5 +1,6 @@
 package com.sorrowmist.useless.compat.neoecoae.compact.entity;
 
+import cn.dancingsnow.neoecoae.util.LongFluidTank;
 import com.sorrowmist.useless.InventoryTestBootstrap;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraftforge.fluids.FluidStack;
@@ -20,7 +21,7 @@ class CompactF9FluidHandlerTest {
     @Test
     void eightHostCapacityAndSimulationDoNotDirtyOrConsumeFluid() {
         var changes = new AtomicInteger();
-        var input = CompactF9FluidHandler.createFleetTank(8, changes::incrementAndGet);
+        var input = inputTank(changes);
         var output = CompactF9FluidHandler.createFleetTank(8, changes::incrementAndGet);
         var handler = new CompactF9FluidHandler(input, output);
         FluidStack water = new FluidStack(Fluids.WATER, 200_000);
@@ -39,7 +40,7 @@ class CompactF9FluidHandlerTest {
     @Test
     void outputExtractionSharesThePoolUsedByCoolingAndMarksActualChanges() {
         var changes = new AtomicInteger();
-        var input = CompactF9FluidHandler.createFleetTank(8, changes::incrementAndGet);
+        var input = inputTank(changes);
         var output = CompactF9FluidHandler.createFleetTank(8, changes::incrementAndGet);
         var handler = new CompactF9FluidHandler(input, output);
         output.fill(new FluidStack(Fluids.WATER, 64_000), FluidAction.EXECUTE);
@@ -56,7 +57,7 @@ class CompactF9FluidHandlerTest {
     @Test
     void playerRecoveryViewCanDrainInputWithoutChangingPipeOutputSemantics() {
         var changes = new AtomicInteger();
-        var input = CompactF9FluidHandler.createFleetTank(8, changes::incrementAndGet);
+        var input = inputTank(changes);
         var output = CompactF9FluidHandler.createFleetTank(8, changes::incrementAndGet);
         var handler = new CompactF9FluidHandler(input, output);
         input.fill(new FluidStack(Fluids.WATER, 4_000), FluidAction.EXECUTE);
@@ -67,5 +68,14 @@ class CompactF9FluidHandlerTest {
         assertEquals(0, input.getFluidAmount());
         assertEquals(2, changes.get());
         assertTrue(handler.drain(1_000, FluidAction.SIMULATE).isEmpty());
+    }
+
+    private static LongFluidTank inputTank(AtomicInteger changes) {
+        return new LongFluidTank() {
+            @Override
+            protected void onContentsChanged() {
+                changes.incrementAndGet();
+            }
+        };
     }
 }

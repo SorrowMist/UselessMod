@@ -5,8 +5,6 @@ import net.minecraftforge.fml.ModList;
 import java.util.function.BiConsumer;
 
 public class MekanismAccelerationState {
-    /** Set by UpgradeMixin while Mekanism's Upgrade enum is being constructed. */
-    public static String name;
     public static final int MAX_EXTRA_OPERATIONS_PER_TICK = 128;
     public static final ThreadLocal<Boolean> isInjecting = ThreadLocal.withInitial(() -> false);
     private static Boolean rebornLoaded;

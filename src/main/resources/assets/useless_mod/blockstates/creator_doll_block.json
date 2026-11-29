@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "bouncing=false": { "model": "useless_mod:block/creator_doll_block" },
+    "bouncing=true": { "model": "useless_mod:block/creator_doll_block" }
+  }
+}

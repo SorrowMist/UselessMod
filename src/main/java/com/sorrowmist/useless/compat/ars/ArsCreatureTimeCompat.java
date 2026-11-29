@@ -4,15 +4,15 @@ import com.hollingsworth.arsnouveau.common.block.tile.DrygmyTile;
 import com.hollingsworth.arsnouveau.common.block.tile.WhirlisprigTile;
 import com.hollingsworth.arsnouveau.common.entity.EntityDrygmy;
 import com.hollingsworth.arsnouveau.common.entity.Whirlisprig;
+import com.hollingsworth.arsnouveau.common.entity.WildenChimera;
 import com.hollingsworth.arsnouveau.setup.config.Config;
 import net.minecraft.world.entity.LivingEntity;
 
 /**
  * {@link ArsCreatureTimeBridge} 的 Ars Nouveau 实现。
  *
- * <p>本类是全模组<b>唯一</b>引用新生魔艺类型的地方（{@code compat/ars} 里已有的
- * {@code ArsSourceCompat} 是另一处、面向魔源搬运）。只有 Ars Nouveau 加载时，
- * {@link ArsCreatureTimeCompatLoader} 才会通过 {@code Class.forName} 把本类载入 JVM。</p>
+ * <p>只有 Ars Nouveau 加载时，{@link ArsCreatureTimeCompatLoader} 才会通过
+ * {@code Class.forName} 把本类载入 JVM。</p>
  *
  * <h2>Forge 4.x 中工作生物的进度</h2>
  * <p>4.12.7 没有 Alakarkinos（探宝蟹），因此不加载新版探宝蟹冷却桥。</p>
@@ -41,6 +41,17 @@ public final class ArsCreatureTimeCompat implements ArsCreatureTimeBridge {
             accelerateDrygmy(drygmy, extra);
         } else if (target instanceof Whirlisprig whirlisprig) {
             accelerateWhirlisprig(whirlisprig, extra);
+        }
+    }
+
+    @Override
+    public void prepareForForceKill(LivingEntity target) {
+        if (target instanceof WildenChimera chimera) {
+            // Forge 4.12.7 拒绝换阶段及防御时的伤害，且只有最后阶段才允许原生死亡。
+            chimera.setPhase(3);
+            chimera.setPhaseSwapping(false);
+            chimera.setDefensiveMode(false);
+            chimera.swapTicks = 0;
         }
     }
 

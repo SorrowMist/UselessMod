@@ -1,19 +1,19 @@
 package com.sorrowmist.useless.compat.neoecoae.compact.entity;
 
-import cn.dancingsnow.neoecoae.blocks.entity.storage.ECOStorageSystemBlockEntity;
+import cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageDomains;
+import cn.dancingsnow.neoecoae.storage.infinite.ECOInfiniteStorageEngine;
 import com.sorrowmist.useless.InventoryTestBootstrap;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Method;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-/** Exercises the installed ECO API, including its package move, without a running world. */
+/** Exercises durable keyed domain creation through Forge ECO's native API. */
 class CompactInfiniteStorageDomainsTest {
     @BeforeAll
     static void bootstrap() {
@@ -21,43 +21,35 @@ class CompactInfiniteStorageDomainsTest {
     }
 
     @Test
-    void commitsHealthyNativeDomainAndReleasesIt() throws Exception {
+    void commitsHealthyNativeDomainAndReleasesIt() {
         assertCreation(true, true);
     }
 
     @Test
-    void rejectsFailedNativeCommitAndReleasesIt() throws Exception {
+    void rejectsFailedNativeCommitAndReleasesIt() {
         assertCreation(true, false);
     }
 
     @Test
-    void releasesUnhealthyNativeDomainWithoutCommitting() throws Exception {
+    void releasesUnhealthyNativeDomainWithoutCommitting() {
         assertCreation(false, false);
     }
 
-    private void assertCreation(boolean healthy, boolean committed) throws Exception {
-        Class<?> engineType = ECOStorageSystemBlockEntity.class.getDeclaredMethod("getInfiniteEngine").getReturnType();
-        Class<?> domains = Class.forName(engineType.getPackageName() + ".ECOInfiniteStorageDomains");
-        Method acquire = domains.getMethod("acquire", ServerLevel.class, UUID.class);
-        Method release = domains.getMethod("release", MinecraftServer.class, UUID.class);
-        Method isHealthy = engineType.getMethod("isHealthy");
-        Method commit = engineType.getMethod("commit");
-        Method successful = commit.getReturnType().getMethod("successful");
-        Object engine = mock(engineType);
-        Object result = mock(commit.getReturnType());
-        when(isHealthy.invoke(engine)).thenReturn(healthy);
-        when(commit.invoke(engine)).thenReturn(result);
-        when(successful.invoke(result)).thenReturn(committed);
+    private void assertCreation(boolean healthy, boolean committed) {
+        var engine = mock(ECOInfiniteStorageEngine.class, RETURNS_DEEP_STUBS);
+        when(engine.isHealthy()).thenReturn(healthy);
+        when(engine.commit().successful()).thenReturn(committed);
+        clearInvocations(engine);
         var level = mock(ServerLevel.class);
         var server = mock(MinecraftServer.class);
         when(level.getServer()).thenReturn(server);
         UUID id = UUID.randomUUID();
-        try (var nativeDomains = mockStatic(domains)) {
-            nativeDomains.when(() -> acquire.invoke(null, level, id)).thenReturn(engine);
+        try (var nativeDomains = mockStatic(ECOInfiniteStorageDomains.class)) {
+            nativeDomains.when(() -> ECOInfiniteStorageDomains.acquire(level, id)).thenReturn(engine);
             assertEquals(healthy && committed, CompactInfiniteStorageDomains.create(level, id));
-            nativeDomains.verify(() -> acquire.invoke(null, level, id));
-            nativeDomains.verify(() -> release.invoke(null, server, id));
-            commit.invoke(verify(engine, times(healthy ? 1 : 0)));
+            nativeDomains.verify(() -> ECOInfiniteStorageDomains.acquire(level, id));
+            nativeDomains.verify(() -> ECOInfiniteStorageDomains.release(server, id));
+            verify(engine, times(healthy ? 1 : 0)).commit();
         }
     }
 }

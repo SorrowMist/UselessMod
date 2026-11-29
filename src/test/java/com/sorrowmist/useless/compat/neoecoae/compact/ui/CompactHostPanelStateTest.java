@@ -1,94 +1,80 @@
 package com.sorrowmist.useless.compat.neoecoae.compact.ui;
 
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
+import cn.dancingsnow.neoecoae.api.me.network.CraftingCapabilitySnapshot;
+import cn.dancingsnow.neoecoae.gui.computation.ComputationControllerPanelState;
+import cn.dancingsnow.neoecoae.gui.crafting.CraftingControllerPanelState;
+
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class CompactHostPanelStateTest {
     @Test
-    void craftingArtworkShowsL9CoresWithoutLosingRuntimeOverlays() throws ReflectiveOperationException {
-        Class<?> type = panelType("crafting.CraftingControllerPanelState");
-        CompoundTag original = new CompoundTag();
-        original.putBoolean("formed", true);
-        original.putInt("host", 3);
-        original.putInt("cells", (1 << 11) - 1);
-        original.putBoolean("coolant", true);
-        original.putBoolean("switch", true);
-        original.putInt("queue", 573);
-        original.putInt("energy", 821);
+    void craftingArtworkShowsL9CoresWithoutLosingRuntimeOverlays() {
+        var original = new CraftingControllerPanelState(true, 2, (1 << 11) - 1,
+                0, 0, true, true, 573, 821);
 
-        Object result = CompactHostPanelState.levelNine(read(type, original), false);
-        CompoundTag updated = write(result);
+        var result = CompactHostPanelState.levelNine(original);
 
-        assertEquals(original.getInt("cells"), updated.getInt("cells"));
+        assertEquals(original.fxCells(), result.fxCells());
+        assertEquals(3, result.hostTier());
         for (int cell = 0; cell < 11; cell++) {
-            assertEquals(3, tier(result, "upperTier", cell));
-            assertEquals(3, tier(result, "lowerTier", cell));
+            assertEquals(3, result.upperTier(cell));
+            assertEquals(3, result.lowerTier(cell));
         }
-        assertTrue(updated.getBoolean("coolant"));
-        assertTrue(updated.getBoolean("switch"));
-        assertEquals(573, updated.getInt("queue"));
-        assertEquals(821, updated.getInt("energy"));
+        assertTrue(result.coolantOverlay());
+        assertTrue(result.switchOverlay());
+        assertEquals(573, result.queuePermille());
+        assertEquals(821, result.energyPermille());
     }
 
     @Test
-    void computationArtworkRestoresExplicitMembersAndPreservesMirroredCells() throws ReflectiveOperationException {
-        Class<?> type = panelType("computation.ComputationControllerPanelState");
-        CompoundTag original = new CompoundTag();
-        original.putBoolean("formed", true);
-        original.putInt("cells", (1 << 9) | (1 << 10));
-        // The spatial lookup returns absent upper/lower members for co-located compact hardware.
-        original.put("upperMembers", new ListTag());
-        original.put("coreMembers", new ListTag());
-        original.put("lowerMembers", new ListTag());
+    void computationArtworkRestoresExplicitMembersAndPreservesMirroredCells() {
+        int mirrored = (1 << 9) | (1 << 10);
+        var original = new ComputationControllerPanelState(true, 2, mirrored, 0, 0, 0,
+                List.of(), List.of(), List.of());
 
-        Object result = CompactHostPanelState.levelNine(read(type, original), true);
+        var result = CompactHostPanelState.levelNine(original);
 
-        assertEquals(original.getInt("cells"), write(result).getInt("cells"));
-        assertEquals(3, write(result).getInt("host"));
+        assertEquals(mirrored, result.cells());
+        assertEquals(3, result.hostTier());
         for (int cell = 0; cell < 11; cell++) {
             boolean present = cell >= 9;
-            for (String row : new String[]{"upper", "core", "lower"}) {
-                assertEquals(present ? 3 : 0, tier(result, row + "Tier", cell));
-                try {
-                    Object member = type.getMethod(row + "Member", int.class).invoke(result, cell);
-                    assertEquals(present, member.getClass().getMethod("present").invoke(member));
-                    assertNull(member.getClass().getMethod("texture").invoke(member));
-                } catch (NoSuchMethodException legacyPanel) {
-                    // ECO versions before explicit members draw directly from the packed tiers.
-                }
+            for (var member : List.of(result.upperMember(cell), result.coreMember(cell), result.lowerMember(cell))) {
+                assertEquals(present, member.present());
+                assertEquals(present ? 3 : 0, member.tier());
+                assertNull(member.texture());
             }
         }
     }
 
     @Test
-    void unformedPanelStaysUnformed() throws ReflectiveOperationException {
-        Class<?> type = panelType("crafting.CraftingControllerPanelState");
-        Object unformed = type.getField("UNFORMED").get(null);
-        assertSame(unformed, CompactHostPanelState.levelNine(unformed, false));
+    void unformedPanelStaysUnformed() {
+        var unformed = CraftingControllerPanelState.UNFORMED;
+        assertSame(unformed, CompactHostPanelState.levelNine(unformed));
+        assertSame(ComputationControllerPanelState.UNFORMED,
+                CompactHostPanelState.levelNine(ComputationControllerPanelState.UNFORMED));
     }
 
-    private static Class<?> panelType(String suffix) throws ClassNotFoundException {
-        try {
-            return Class.forName("cn.dancingsnow.neoecoae.gui." + suffix);
-        } catch (ClassNotFoundException olderEco) {
-            assumeTrue(false, "This ECO release predates controller artwork");
-            throw olderEco;
-        }
-    }
+    @Test
+    void dryF9ProjectsOrdinaryCapacityWithoutChangingTheNativeVirtualTopology() {
+        var coolant = new CraftingCapabilitySnapshot.CoolantState(true, 0, 128_000, 0);
+        var virtual = CraftingCapabilitySnapshot.calculate(new CraftingCapabilitySnapshot.Input(
+                88, 80, 0, 8, CraftingCapabilitySnapshot.F9_OVERCLOCKED_BATCH_PER_FX, 176, 12,
+                true, true, 1, true, coolant));
 
-    private static Object read(Class<?> type, CompoundTag tag) throws ReflectiveOperationException {
-        return type.getMethod("fromTag", CompoundTag.class).invoke(null, tag);
-    }
+        var finite = CompactHostPanelState.withoutVirtualCapacity(virtual);
 
-    private static CompoundTag write(Object panel) throws ReflectiveOperationException {
-        return (CompoundTag) panel.getClass().getMethod("toTag").invoke(panel);
-    }
-
-    private static int tier(Object panel, String getter, int cell) throws ReflectiveOperationException {
-        return (int) panel.getClass().getMethod(getter, int.class).invoke(panel, cell);
+        assertTrue(virtual.virtualMode());
+        assertTrue(virtual.totalBatchCapacity().unlimited());
+        assertTrue(finite.virtualEligible());
+        assertFalse(finite.virtualMode());
+        assertFalse(finite.totalBatchCapacity().unlimited());
+        assertEquals(88L * 64 * CraftingCapabilitySnapshot.F9_OVERCLOCKED_BATCH_PER_FX,
+                finite.totalBatchCapacity().finiteValue());
+        assertEquals(virtual.ftParallelCapacity(), finite.ftParallelCapacity());
+        assertEquals(12, finite.runningBatchCount());
+        assertSame(coolant, finite.coolantState());
     }
 }

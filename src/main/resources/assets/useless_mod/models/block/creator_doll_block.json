@@ -1,0 +1,66 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "minecraft:block/purple_wool",
+    "stand": "minecraft:block/polished_blackstone",
+    "coat": "minecraft:block/purple_wool",
+    "boots": "minecraft:block/black_wool",
+    "hands": "minecraft:block/white_wool",
+    "helmet": "minecraft:block/amethyst_block",
+    "visor": "minecraft:block/black_concrete",
+    "eyes": "minecraft:block/light_blue_concrete"
+  },
+  "elements": [
+    {
+      "from": [3, 0, 3], "to": [13, 1, 13],
+      "faces": {
+        "up": {"texture": "#stand"}, "down": {"texture": "#stand", "cullface": "down"},
+        "north": {"texture": "#stand"}, "south": {"texture": "#stand"}, "west": {"texture": "#stand"}, "east": {"texture": "#stand"}
+      }
+    },
+    {
+      "from": [5, 1, 6], "to": [11, 4, 10],
+      "faces": {
+        "north": {"texture": "#boots"}, "south": {"texture": "#boots"}, "west": {"texture": "#boots"}, "east": {"texture": "#boots"}
+      }
+    },
+    {
+      "from": [4, 4, 6], "to": [12, 9, 10],
+      "faces": {
+        "up": {"texture": "#coat"}, "down": {"texture": "#coat"},
+        "north": {"texture": "#coat"}, "south": {"texture": "#coat"}, "west": {"texture": "#coat"}, "east": {"texture": "#coat"}
+      }
+    },
+    {
+      "from": [4, 3, 7], "to": [5, 4, 9],
+      "faces": {
+        "down": {"texture": "#hands"}, "north": {"texture": "#hands"}, "south": {"texture": "#hands"}, "west": {"texture": "#hands"}, "east": {"texture": "#hands"}
+      }
+    },
+    {
+      "from": [11, 3, 7], "to": [12, 4, 9],
+      "faces": {
+        "down": {"texture": "#hands"}, "north": {"texture": "#hands"}, "south": {"texture": "#hands"}, "west": {"texture": "#hands"}, "east": {"texture": "#hands"}
+      }
+    },
+    {
+      "from": [4, 9, 4], "to": [12, 16, 12],
+      "faces": {
+        "up": {"texture": "#helmet", "cullface": "up"}, "down": {"texture": "#helmet"},
+        "north": {"texture": "#helmet"}, "south": {"texture": "#helmet"}, "west": {"texture": "#helmet"}, "east": {"texture": "#helmet"}
+      }
+    },
+    {
+      "from": [5, 11, 3.75], "to": [11, 14, 4],
+      "faces": { "north": {"texture": "#visor"} }
+    },
+    {
+      "from": [6, 12, 3.5], "to": [7, 13, 3.75],
+      "faces": { "north": {"texture": "#eyes"} }
+    },
+    {
+      "from": [9, 12, 3.5], "to": [10, 13, 3.75],
+      "faces": { "north": {"texture": "#eyes"} }
+    }
+  ]
+}

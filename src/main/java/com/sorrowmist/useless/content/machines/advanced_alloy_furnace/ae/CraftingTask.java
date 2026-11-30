@@ -148,7 +148,7 @@ public class CraftingTask {
     }
 
     /**
-     * 直接合并一批 AE 输入（跳过中间 KeyCounter 对象分配），追加为一个子任务
+     * 将 AE 输入追加至队列，并按合成次数上限划分子任务。
      */
     public boolean addMergedBatch(List<KeyCounter[]> allInputs, long operationsPerPush) {
         if (processingComplete || cancelled) {
@@ -165,18 +165,58 @@ public class CraftingTask {
             return false;
         }
 
-        List<CraftingSubTask> additions = new ArrayList<>(allInputs.size());
-        for (KeyCounter[] counters : allInputs) {
-            additions.add(createSubTask(counters, craftsPerInput));
-        }
-        for (CraftingSubTask addition : additions) {
-            appendQueuedSubTask(addition, maximumCraftsPerSubTask);
+        if (context.supportsLongAeAmounts()) {
+            appendLongAmountBatches(allInputs, craftsPerInput, maximumCraftsPerSubTask);
+        } else {
+            List<CraftingSubTask> additions = new ArrayList<>(allInputs.size());
+            for (KeyCounter[] counters : allInputs) {
+                additions.add(createSubTask(counters, craftsPerInput));
+            }
+            for (CraftingSubTask addition : additions) {
+                appendQueuedSubTask(addition, maximumCraftsPerSubTask);
+            }
         }
         updateDisplayedCraftCount();
         updateTaskProgressTotals();
         context.markChanged();
         context.sendAETaskProgressToClients();
         return true;
+    }
+
+    private void appendLongAmountBatches(
+            List<KeyCounter[]> allInputs, long craftsPerInput, long maximumCraftsPerSubTask) {
+        long appendLimit = maximumCraftsPerSubTask - craftsPerInput;
+        CraftingSubTask tail = queuedSubTasks.isEmpty() ? null : queuedSubTasks.getLast();
+        boolean replaceTail = tail != null && tail.craftCount <= appendLimit;
+        var additions = new ArrayList<CraftingSubTask>();
+        var amounts = new CraftingAeAmountAccumulator();
+        long crafts = 0L;
+        if (replaceTail) {
+            addMaterials(amounts, tail.items, tail.fluids, tail.keys);
+            crafts = tail.craftCount;
+        }
+
+        // 子任务达到次数上限后再分段，避免每次追加都重新遍历累计材料。
+        for (KeyCounter[] counters : allInputs) {
+            if (crafts > appendLimit) {
+                additions.add(longAmountSubTask(amounts, crafts));
+                amounts = new CraftingAeAmountAccumulator();
+                crafts = 0L;
+            }
+            amounts.add(counters);
+            crafts += craftsPerInput;
+        }
+        additions.add(longAmountSubTask(amounts, crafts));
+
+        // 完成全部输入校验后提交，输入无效时不会部分修改任务队列。
+        if (replaceTail) {
+            queuedSubTasks.removeLast();
+        }
+        queuedSubTasks.addAll(additions);
+    }
+
+    private static CraftingSubTask longAmountSubTask(CraftingAeAmountAccumulator amounts, long crafts) {
+        return new CraftingSubTask(List.of(), List.of(), toKeyAmounts(amounts.segments()), crafts);
     }
 
     public boolean canStartNow() {

@@ -28,7 +28,9 @@ import com.sorrowmist.useless.core.config.ConfigManager;
 import com.sorrowmist.useless.energy.IEnergyManager;
 import com.sorrowmist.useless.integration.dataenergistics.TrinityDispatchDiagnostics;
 import com.sorrowmist.useless.network.AETaskProgressPacket;
+import it.unimi.dsi.fastutil.objects.Object2LongLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
+import it.unimi.dsi.fastutil.objects.Object2LongMaps;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
@@ -299,7 +301,7 @@ public final class AdvancedAlloyFurnaceAeManager {
         List<KeyCounter[]> pendingInputs = new ArrayList<>();
         synchronized (this.aePendingBatches) {
             for (PendingAEBatch batch : this.aePendingBatches.values()) {
-                pendingInputs.addAll(batch.drain());
+                pendingInputs.addAll(batch.allInputs);
             }
             this.aePendingBatches.clear();
         }
@@ -1918,14 +1920,12 @@ public final class AdvancedAlloyFurnaceAeManager {
 
     public boolean tickAETasks() {
         boolean progressed = false;
-        CraftingTask mergeTarget;
         synchronized (this.aePendingBatches) {
             var it = this.aePendingBatches.entrySet().iterator();
             while (it.hasNext()) {
                 var entry = it.next();
                 PendingAEBatch pending = entry.getValue();
-                mergeTarget = this.findExistingTask(PatternExecutionKey.of(
-                        pending.pattern, pending.getComponentInputKeys()));
+                CraftingTask mergeTarget = this.findExistingTask(entry.getKey().executionKey());
                 if (mergeTarget != null) {
                     List<KeyCounter[]> inputs = pending.drain();
                     if (inputs.isEmpty()) {
@@ -1937,7 +1937,7 @@ public final class AdvancedAlloyFurnaceAeManager {
                     } else {
                         pending.statusKey = "gui.useless_mod.advanced_alloy_furnace.ae_task_status.queued";
                         pending.statusDetail = "";
-                        pending.allInputs.addAll(inputs);
+                        pending.restoreDrainedInputs(inputs);
                     }
                 }
             }
@@ -2026,28 +2026,34 @@ public final class AdvancedAlloyFurnaceAeManager {
     }
 
     void flushAEBatches(Runnable syncProgress) {
-        List<PendingAEBatch> ripe;
+        List<Map.Entry<PendingPatternExecutionKey, PendingAEBatch>> ripe = null;
         // 一个活跃任务都没有时，成熟窗口没有可合并的对象，只是纯粹的等待开销，直接放行。
         // 后续推送仍会由 tickAETasks 合并进刚启动的任务，批量语义不变。
         boolean idle = this.activeTasks.isEmpty();
         synchronized (this.aePendingBatches) {
             var it = this.aePendingBatches.entrySet().iterator();
-            ripe = new ArrayList<>();
             while (it.hasNext()) {
                 var entry = it.next();
                 PendingAEBatch batch = entry.getValue();
                 if (!idle && --batch.ripeTimer > 0) {
                     continue;
                 }
-                ripe.add(batch);
+                if (ripe == null) {
+                    ripe = new ArrayList<>();
+                }
+                ripe.add(Map.entry(entry.getKey(), batch));
                 it.remove();
             }
         }
+        if (ripe == null) {
+            return;
+        }
 
         boolean requeued = false;
-        for (PendingAEBatch batch : ripe) {
+        for (var entry : ripe) {
+            PendingAEBatch batch = entry.getValue();
             if (!this.flushBatch(batch)) {
-                this.requeueBatch(batch);
+                this.requeueBatch(entry.getKey(), batch);
                 requeued = true;
             }
         }
@@ -2261,54 +2267,47 @@ public final class AdvancedAlloyFurnaceAeManager {
         return batch;
     }
 
-    private void requeueBatch(PendingAEBatch batch) {
+    private void requeueBatch(PendingPatternExecutionKey key, PendingAEBatch batch) {
         synchronized (this.aePendingBatches) {
-            KeyCounter[] firstInput = batch.allInputs.isEmpty() ? null : batch.allInputs.getFirst();
-            PendingAEBatch target = this.findOrCreateBatch(
-                    batch.pattern, batch.operationsPerPush, firstInput);
-            target.allInputs.addAll(batch.allInputs);
-            target.statusKey = batch.statusKey;
-            target.statusDetail = batch.statusDetail;
+            PendingAEBatch target = this.aePendingBatches.putIfAbsent(key, batch);
+            if (target == null) {
+                target = batch;
+            } else {
+                target.allInputs.addAll(batch.allInputs);
+                target.statusKey = batch.statusKey;
+                target.statusDetail = batch.statusDetail;
+            }
             target.ripeTimer = batchRipeTicks();
         }
     }
 
     private boolean flushBatch(PendingAEBatch batch) {
-        List<KeyCounter[]> allInputs = batch.drain();
+        List<KeyCounter[]> allInputs = batch.allInputs;
         if (allInputs.isEmpty() || batch.pattern == null) return true;
 
         if (this.activeAETaskCount.get() >= this.owner.getMaxAETaskCount()) {
-            batch.allInputs.addAll(allInputs);
             batch.statusKey = "gui.useless_mod.advanced_alloy_furnace.ae_task_status.queued";
             batch.statusDetail = "";
             return false;
         }
 
         long maximumTaskCrafts = SmartDoublingPatterns.maximumSafeMultiplier(batch.pattern);
-        List<List<KeyCounter[]>> taskBatches = splitInputBatches(
-                allInputs, batch.operationsPerPush, maximumTaskCrafts);
-        List<KeyCounter[]> firstBatch = taskBatches.getFirst();
-        KeyCounter[] merged = this.mergeKeyCounters(firstBatch);
+        FirstInputBatch firstBatch = batch.prepareFirstBatch(maximumTaskCrafts);
 
         int taskId = this.nextTaskId++;
         IPatternDetails taskPattern = batch.pattern;
-        long totalCrafts = multiplyExactPositive(firstBatch.size(), batch.operationsPerPush);
+        long totalCrafts = multiplyExactPositive(firstBatch.pushCount(), batch.operationsPerPush);
 
-        CraftingTask task = new CraftingTask(taskId, taskPattern, merged, totalCrafts, this.owner);
+        CraftingTask task = new CraftingTask(taskId, taskPattern, firstBatch.inputs(), totalCrafts, this.owner);
         if (!task.canStartNow()) {
-            batch.allInputs.addAll(allInputs);
             batch.statusKey = task.getWaitingStatusKey();
             batch.statusDetail = task.getWaitingDetail();
             return false;
         }
 
-        List<KeyCounter[]> queuedInputs = new ArrayList<>();
-        for (int index = 1; index < taskBatches.size(); index++) {
-            queuedInputs.addAll(taskBatches.get(index));
-        }
-        if (!queuedInputs.isEmpty()
-                && !task.addMergedBatch(queuedInputs, batch.operationsPerPush)) {
-            batch.allInputs.addAll(allInputs);
+        if (firstBatch.pushCount() < allInputs.size()
+                && !task.addMergedBatch(
+                        allInputs.subList(firstBatch.pushCount(), allInputs.size()), batch.operationsPerPush)) {
             batch.statusKey = task.getWaitingStatusKey();
             batch.statusDetail = task.getWaitingDetail();
             return false;
@@ -2319,87 +2318,59 @@ public final class AdvancedAlloyFurnaceAeManager {
     }
 
     /**
-     * Splits pushed AE inputs before either total operations or any individual key amount would
-     * exceed the long range. Individual pushes are left intact when they already use a full long.
+     * 只准备首个安全批次。其余推送由任务按实际解析出的倍率划分子任务。
      */
-    static List<List<KeyCounter[]>> splitInputBatches(
-            List<KeyCounter[]> allInputs, long operationsPerPush, long maximumTaskCrafts) {
-        if (allInputs == null || allInputs.isEmpty()) {
-            return List.of();
+    static FirstInputBatch prepareFirstInputBatch(
+            List<KeyCounter[]> allInputs, long operationsPerPush, long maximumTaskCrafts,
+            @Nullable FirstInputBatch previous) {
+        long maximumPushes = Math.max(1L, maximumTaskCrafts / Math.max(1L, operationsPerPush));
+        int limit = (int) Math.min(allInputs.size(), maximumPushes);
+        if (previous != null && previous.pushCount() >= limit) {
+            return previous;
+        }
+        if (limit == 1) {
+            return new FirstInputBatch(1, allInputs.getFirst(), null);
         }
 
-        long safeOperationsPerPush = Math.max(1L, operationsPerPush);
-        long safeMaximumTaskCrafts = Math.max(1L, maximumTaskCrafts);
-        List<List<KeyCounter[]>> result = new ArrayList<>();
-        List<KeyCounter[]> current = new ArrayList<>();
-        Object2LongOpenHashMap<AEKey> currentAmounts = new Object2LongOpenHashMap<>();
-        long currentCrafts = 0L;
-        boolean currentRequiresIsolation = false;
-
-        for (KeyCounter[] input : allInputs) {
-            Object2LongOpenHashMap<AEKey> inputAmounts = collectExactKeyAmounts(input);
-            boolean fitsCurrentBatch = !current.isEmpty()
-                    && !currentRequiresIsolation
-                    && safeOperationsPerPush <= safeMaximumTaskCrafts - currentCrafts
-                    && inputAmounts != null
-                    && canAddExact(currentAmounts, inputAmounts);
-            if (!current.isEmpty() && !fitsCurrentBatch) {
-                result.add(current);
-                current = new ArrayList<>();
-                currentAmounts = new Object2LongOpenHashMap<>();
-                currentCrafts = 0L;
-                currentRequiresIsolation = false;
+        Object2LongOpenHashMap<AEKey> amounts = previous == null ? null : previous.extendableAmounts();
+        int pushCount = 0;
+        if (amounts == null) {
+            amounts = new Object2LongOpenHashMap<>();
+        } else {
+            pushCount = previous.pushCount();
+        }
+        // 保留每次推送中各键首次出现的顺序，使累计表与直接遍历原始计数器的写入顺序一致。
+        var inputAmounts = new Object2LongLinkedOpenHashMap<AEKey>();
+        for (; pushCount < limit; pushCount++) {
+            if (!collectExactKeyAmounts(allInputs.get(pushCount), inputAmounts)
+                    || !canAddExact(amounts, inputAmounts)) {
+                break;
             }
-
-            current.add(input);
-            if (inputAmounts == null) {
-                // A single push can contain repeated full-range keys in distinct holders. Keep
-                // it as-is, but never combine it with another push and lose the extra amount.
-                currentRequiresIsolation = true;
-            } else {
-                addExact(currentAmounts, inputAmounts);
+            var entries = Object2LongMaps.fastIterator(inputAmounts);
+            while (entries.hasNext()) {
+                var entry = entries.next();
+                amounts.addTo(entry.getKey(), entry.getLongValue());
             }
-            currentCrafts += safeOperationsPerPush;
         }
 
-        if (!current.isEmpty()) {
-            result.add(current);
+        // 单次推送的同一键可分布于多个计数器，其总量可能超过 long，须保留原始数组。
+        if (pushCount <= 1) {
+            return new FirstInputBatch(1, allInputs.getFirst(), null);
         }
-        return result;
+        var merged = new KeyCounter();
+        var entries = Object2LongMaps.fastIterator(amounts);
+        while (entries.hasNext()) {
+            var entry = entries.next();
+            merged.add(entry.getKey(), entry.getLongValue());
+        }
+        boolean extendable = pushCount == allInputs.size() && pushCount < maximumPushes;
+        return new FirstInputBatch(pushCount, new KeyCounter[]{merged}, extendable ? amounts : null);
     }
 
-    private KeyCounter[] mergeKeyCounters(List<KeyCounter[]> allInputs) {
-        if (allInputs.isEmpty()) return new KeyCounter[0];
-        if (allInputs.size() == 1) return allInputs.getFirst();
-
-        Object2LongOpenHashMap<AEKey> merged = new Object2LongOpenHashMap<>();
-        for (KeyCounter[] counters : allInputs) {
-            if (counters == null) continue;
-            for (KeyCounter counter : counters) {
-                if (counter == null) continue;
-                for (var entry : counter) {
-                    long amount = entry.getLongValue();
-                    if (amount <= 0L) continue;
-                    long current = merged.getLong(entry.getKey());
-                    if (current > Long.MAX_VALUE - amount) {
-                        throw new IllegalStateException("Attempted to merge AE inputs beyond long range");
-                    }
-                    merged.put(entry.getKey(), current + amount);
-                }
-            }
-        }
-
-        KeyCounter result = new KeyCounter();
-        for (var entry : merged.object2LongEntrySet()) {
-            result.add(entry.getKey(), entry.getLongValue());
-        }
-        return new KeyCounter[]{result};
-    }
-
-    @Nullable
-    private static Object2LongOpenHashMap<AEKey> collectExactKeyAmounts(KeyCounter[] counters) {
-        Object2LongOpenHashMap<AEKey> result = new Object2LongOpenHashMap<>();
-        if (counters == null) return result;
+    private static boolean collectExactKeyAmounts(
+            KeyCounter[] counters, Object2LongMap<AEKey> result) {
+        result.clear();
+        if (counters == null) return true;
         for (KeyCounter counter : counters) {
             if (counter == null) continue;
             for (var entry : counter) {
@@ -2407,27 +2378,27 @@ public final class AdvancedAlloyFurnaceAeManager {
                 if (amount <= 0L) continue;
                 long current = result.getLong(entry.getKey());
                 if (current > Long.MAX_VALUE - amount) {
-                    return null;
+                    return false;
                 }
                 result.put(entry.getKey(), current + amount);
-            }
-        }
-        return result;
-    }
-
-    private static boolean canAddExact(Object2LongMap<AEKey> target, Object2LongMap<AEKey> additions) {
-        for (var entry : additions.object2LongEntrySet()) {
-            if (target.getLong(entry.getKey()) > Long.MAX_VALUE - entry.getLongValue()) {
-                return false;
             }
         }
         return true;
     }
 
-    private static void addExact(Object2LongMap<AEKey> target, Object2LongMap<AEKey> additions) {
-        for (var entry : additions.object2LongEntrySet()) {
-            target.put(entry.getKey(), target.getLong(entry.getKey()) + entry.getLongValue());
+    record FirstInputBatch(int pushCount, @Nullable KeyCounter[] inputs,
+                           @Nullable Object2LongOpenHashMap<AEKey> extendableAmounts) {
+    }
+
+    private static boolean canAddExact(Object2LongMap<AEKey> target, Object2LongMap<AEKey> additions) {
+        var entries = Object2LongMaps.fastIterator(additions);
+        while (entries.hasNext()) {
+            var entry = entries.next();
+            if (target.getLong(entry.getKey()) > Long.MAX_VALUE - entry.getLongValue()) {
+                return false;
+            }
         }
+        return true;
     }
 
     private CraftingTask findExistingTask(PatternExecutionKey patternKey) {
@@ -2593,7 +2564,8 @@ public final class AdvancedAlloyFurnaceAeManager {
     static final class PendingAEBatch {
         final IPatternDetails pattern;
         final long operationsPerPush;
-        final List<KeyCounter[]> allInputs = new ArrayList<>();
+        private List<KeyCounter[]> allInputs = new ArrayList<>();
+        private PreparedFirstBatch prepared;
         int ripeTimer = batchRipeTicks();
         String statusKey = "gui.useless_mod.advanced_alloy_furnace.ae_task_status.queued";
         String statusDetail = "";
@@ -2611,9 +2583,37 @@ public final class AdvancedAlloyFurnaceAeManager {
         }
 
         List<KeyCounter[]> drain() {
-            List<KeyCounter[]> result = new ArrayList<>(this.allInputs);
-            this.allInputs.clear();
+            List<KeyCounter[]> result = this.allInputs;
+            this.allInputs = new ArrayList<>();
             return result;
+        }
+
+        void restoreDrainedInputs(List<KeyCounter[]> inputs) {
+            if (this.allInputs.isEmpty()) {
+                this.allInputs = inputs;
+            } else {
+                this.allInputs.addAll(inputs);
+                this.prepared = null;
+            }
+        }
+
+        FirstInputBatch prepareFirstBatch(long maximumTaskCrafts) {
+            FirstInputBatch previous = null;
+            if (prepared != null && prepared.source() == allInputs
+                    && prepared.maximumTaskCrafts() == maximumTaskCrafts) {
+                previous = prepared.batch();
+                // 已检查过的分批边界不受后续推送影响。
+                if (prepared.sourceSize() == allInputs.size() || previous.pushCount() < prepared.sourceSize()) {
+                    return previous;
+                }
+            }
+            FirstInputBatch batch = prepareFirstInputBatch(allInputs, operationsPerPush, maximumTaskCrafts, previous);
+            prepared = new PreparedFirstBatch(allInputs, allInputs.size(), maximumTaskCrafts, batch);
+            return batch;
+        }
+
+        private record PreparedFirstBatch(
+                List<KeyCounter[]> source, int sourceSize, long maximumTaskCrafts, FirstInputBatch batch) {
         }
 
         CompoundTag save(HolderLookup.Provider registries) {
@@ -2743,6 +2743,10 @@ public final class AdvancedAlloyFurnaceAeManager {
         private PendingPatternExecutionKey {
             operationsPerPush = Math.max(1L, operationsPerPush);
             componentInputKeys = componentInputKeys == null ? Set.of() : Set.copyOf(componentInputKeys);
+        }
+
+        PatternExecutionKey executionKey() {
+            return new PatternExecutionKey(pattern, componentInputKeys);
         }
 
         static PendingPatternExecutionKey of(

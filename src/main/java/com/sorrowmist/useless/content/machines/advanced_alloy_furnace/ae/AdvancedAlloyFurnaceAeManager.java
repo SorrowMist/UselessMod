@@ -513,7 +513,7 @@ public final class AdvancedAlloyFurnaceAeManager {
         if (tag == null) {
             return true;
         }
-        Level level = this.owner.getLevel();
+        Level level = this.owner.getHostLevel();
         if (level == null) {
             return false;
         }
@@ -642,16 +642,16 @@ public final class AdvancedAlloyFurnaceAeManager {
     }
 
     public void sendAETaskProgressToClients() {
-        Level level = this.owner.getLevel();
+        Level level = this.owner.getHostLevel();
         if (!(level instanceof ServerLevel serverLevel)) return;
 
         var packet = createTaskProgressPacket();
         PacketDistributor.sendToPlayersTrackingChunk(serverLevel,
-                new net.minecraft.world.level.ChunkPos(this.owner.getBlockPos()), packet);
+                new net.minecraft.world.level.ChunkPos(this.owner.getHostBlockPos()), packet);
     }
 
     public void sendAETaskProgressToPlayer(ServerPlayer player) {
-        if (player == null || !(this.owner.getLevel() instanceof ServerLevel)) return;
+        if (player == null || !(this.owner.getHostLevel() instanceof ServerLevel)) return;
         PacketDistributor.sendToPlayer(player, createTaskProgressPacket());
     }
 
@@ -685,7 +685,7 @@ public final class AdvancedAlloyFurnaceAeManager {
             }
         }
 
-        return new AETaskProgressPacket(this.owner.getBlockPos(), taskDataList);
+        return new AETaskProgressPacket(this.owner.getHostBlockPos(), taskDataList);
     }
 
     public List<IPatternDetails> getAvailablePatterns() {
@@ -881,7 +881,7 @@ public final class AdvancedAlloyFurnaceAeManager {
      */
     private boolean pushCraftingPattern(IMolecularAssemblerSupportedPattern pattern, long operationsPerPush,
                                         KeyCounter[] inputHolder) {
-        Level level = this.owner.getLevel();
+        Level level = this.owner.getHostLevel();
         if (level == null || level.isClientSide || !this.owner.isTaskExecutionEnabled()) {
             return false;
         }
@@ -898,7 +898,7 @@ public final class AdvancedAlloyFurnaceAeManager {
         KeyCounter[] working = copyCounters(inputHolder);
         // 可复用输入（注魔水晶这类「用完还回来、且还回来还能用」的槽）：AE2 的合成计划对它只算 1 份
         // （见 ReusablePatternInputs），所以整批复用同一份、账本里只记一次返还，倍率不能放大它。
-        // 关卡从本机取（owner.getLevel()），与计划期从供应器方块实体取到的是同一台机器。
+        // 关卡从本机取，与计划期从供应器方块实体取到的是同一台机器。
         //
         // ⚠️ 这里<只能降级、不能拒收>：本方法返回 false 会让 AE2 下一 tick 拿同一批料重试同一个
         // 供应器，而重试条件与上一次完全相同 —— 于是每 tick 都拒收，任务永远不推进
@@ -1074,7 +1074,7 @@ public final class AdvancedAlloyFurnaceAeManager {
                                        BigInteger count,
                                        KeyCounter[] unitPrototype,
                                        @Nullable AlloyFurnaceBigIntegerCpuBinding cpuBinding) {
-        Level level = this.owner.getLevel();
+        Level level = this.owner.getHostLevel();
         if (level == null || level.isClientSide || !this.owner.isTaskExecutionEnabled()) {
             return false;
         }
@@ -1103,7 +1103,7 @@ public final class AdvancedAlloyFurnaceAeManager {
                                         BigInteger count,
                                         KeyCounter[] unitPrototype,
                                         @Nullable AlloyFurnaceBigIntegerCpuBinding cpuBinding) {
-        Level level = this.owner.getLevel();
+        Level level = this.owner.getHostLevel();
         if (level == null || level.isClientSide) {
             return false;
         }
@@ -1185,7 +1185,7 @@ public final class AdvancedAlloyFurnaceAeManager {
                                           BigInteger count,
                                           KeyCounter[] unitPrototype,
                                           @Nullable AlloyFurnaceBigIntegerCpuBinding cpuBinding) {
-        Level level = this.owner.getLevel();
+        Level level = this.owner.getHostLevel();
         if (level == null || level.isClientSide || !this.owner.isTaskExecutionEnabled()) {
             return false;
         }
@@ -1267,9 +1267,9 @@ public final class AdvancedAlloyFurnaceAeManager {
                 UUID.randomUUID(),
                 binding.cpuToken(),
                 AlloyFurnaceBigIntegerCrafting.machineIdentity(
-                        "machine@" + this.owner.getBlockPos().asLong(),
-                        this.owner.getLevel(),
-                        this.owner.getBlockPos()),
+                        "machine@" + this.owner.getHostBlockPos().asLong(),
+                        this.owner.getHostLevel(),
+                        this.owner.getHostBlockPos()),
                 pattern,
                 count,
                 AlloyFurnaceBigIntegerCrafting.plannedOutputs(pattern, count),
@@ -1428,7 +1428,7 @@ public final class AdvancedAlloyFurnaceAeManager {
             CraftingEvent.fireAutoCraftingEvent(level, pattern, output, container);
             remainders = pattern.getRemainingItems(craftingInput);
         } catch (RuntimeException exception) {
-            RateLimitedLogger.warn(LOGGER, "Failed to self-assemble a crafting pattern at {}", this.owner.getBlockPos(), exception);
+            RateLimitedLogger.warn(LOGGER, "Failed to self-assemble a crafting pattern at {}", this.owner.getHostBlockPos(), exception);
             return null;
         }
 
@@ -1580,7 +1580,7 @@ public final class AdvancedAlloyFurnaceAeManager {
         if (this.queuedCraftingOutputs.isEmpty()) {
             return;
         }
-        Level level = this.owner.getLevel();
+        Level level = this.owner.getHostLevel();
         if (level == null || level.isClientSide) {
             return;
         }
@@ -1991,7 +1991,7 @@ public final class AdvancedAlloyFurnaceAeManager {
         if (!this.patternRefreshPending) {
             return;
         }
-        Level level = this.owner.getLevel();
+        Level level = this.owner.getHostLevel();
         if (level == null || level.isClientSide) {
             return;
         }
@@ -2008,7 +2008,7 @@ public final class AdvancedAlloyFurnaceAeManager {
         try {
             this.owner.onPatternsRebuilt();
         } catch (RuntimeException exception) {
-            RateLimitedLogger.warn(LOGGER, "Failed to publish alloy furnace patterns at {}", this.owner.getBlockPos(), exception);
+            RateLimitedLogger.warn(LOGGER, "Failed to publish alloy furnace patterns at {}", this.owner.getHostBlockPos(), exception);
             return;
         }
         this.patternRefreshPending = false;
@@ -2023,7 +2023,7 @@ public final class AdvancedAlloyFurnaceAeManager {
 
     /** Rebuilds the provider snapshot without touching AE's live grid index. */
     public void rebuildPatterns() {
-        Level level = this.owner.getLevel();
+        Level level = this.owner.getHostLevel();
         // AE providers and the dynamic recipe catalog are server-authoritative. Client block
         // entity synchronization may invoke inventory callbacks repeatedly while a GUI is open.
         if (level == null || level.isClientSide) {
@@ -2043,7 +2043,7 @@ public final class AdvancedAlloyFurnaceAeManager {
                     if (pattern != null && this.owner.acceptsPattern(pattern)) {
                         this.patterns.add(pattern);
                     } else {
-                        OmniversalPatternWarnings.notPublished("alloy furnace " + this.owner.getBlockPos(),
+                        OmniversalPatternWarnings.notPublished("alloy furnace " + this.owner.getHostBlockPos(),
                                 slot, pattern == null
                                         ? "the pattern could not be decoded"
                                         : "the pattern is not accepted by this machine");
@@ -2052,7 +2052,7 @@ public final class AdvancedAlloyFurnaceAeManager {
                     // A malformed pattern must not prevent the remaining
                     // slots from being published to AE2.
                     RateLimitedLogger.warn(LOGGER, "Failed to decode alloy furnace pattern at {} (item={})",
-                            this.owner.getBlockPos(), stack.getItem(), exception);
+                            this.owner.getHostBlockPos(), stack.getItem(), exception);
                 }
             }
         }
@@ -2126,7 +2126,7 @@ public final class AdvancedAlloyFurnaceAeManager {
     }
 
     public Collection<AETaskProgress> getAETaskProgressList() {
-        Level level = this.owner.getLevel();
+        Level level = this.owner.getHostLevel();
         if (level != null && level.isClientSide) {
             synchronized (this.clientTaskProgressList) {
                 return new ArrayList<>(this.clientTaskProgressList);

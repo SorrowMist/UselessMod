@@ -225,25 +225,28 @@ public class ConfigManager {
 
     static {
         // Server config: these values change world or machine behavior.
-        SERVER_BUILDER.push("game_mechanics");
+        SERVER_BUILDER.translation("useless_mod.configuration.game_mechanics").push("game_mechanics");
         BOTANY_POT_GROWTH_MULTIPLIER = SERVER_BUILDER
                 .comment("植物盆生长倍率 - 1.0为原版速度, 2.0为2倍速度")
+                .translation("useless_mod.configuration.botany_pot_growth_multiplier")
                 .defineInRange("botany_pot_growth_multiplier", 1, 1, Integer.MAX_VALUE);
 
         MATRIX_PATTERN_COUNT = SERVER_BUILDER
                 .comment("矩阵样板槽位倍数 - 新放置的矩阵样板方块生效；已放置的方块保持原有容量",
                         "减少数量时请保持槽位空！否则可能会造成样板丢失")
+                .translation("useless_mod.configuration.matrix_pattern_count")
                 .defineInRange("matrix_pattern_count", 1, 1, 100);
         SERVER_BUILDER.pop();
 
         // Client config: rendering-only options must never affect server behavior.
-        CLIENT_BUILDER.push("game_mechanics");
+        CLIENT_BUILDER.translation("useless_mod.configuration.game_mechanics").push("game_mechanics");
         ENABLE_BOTANY_POT_RENDERING = CLIENT_BUILDER
                 .comment("是否启用植物盆作物渲染")
+                .translation("useless_mod.configuration.enable_botany_pot_rendering")
                 .define("enable_botany_pot_rendering", true);
         CLIENT_BUILDER.pop();
 
-        CLIENT_BUILDER.push("updates");
+        CLIENT_BUILDER.translation("useless_mod.configuration.updates").push("updates");
         ENABLE_UPDATE_CHECKER = CLIENT_BUILDER
                 .comment("Check CurseForge for compatible Minecraft 1.20.1 Forge releases after joining a world")
                 .translation("useless_mod.configuration.enable_update_checker")
@@ -282,43 +285,56 @@ public class ConfigManager {
                 .defineInRange("decode_cache_capacity", 2048, 64, 16384);
         for (int tier = 1; tier <= 9; tier++) {
             int index = tier - 1;
+            String keyPrefix = "coil_tier_" + tier + "_";
             OMNIVERSAL_COIL_TIER_THREADS[index] = SERVER_BUILDER
                     .comment("普通线圈 " + tier + " 阶的最大AE任务数")
-                    .defineInRange("coil_tier_" + tier + "_threads", tier + 1, 1, Integer.MAX_VALUE);
+                    .translation("useless_mod.configuration." + keyPrefix + "threads")
+                    .defineInRange(keyPrefix + "threads", tier + 1, 1, Integer.MAX_VALUE);
             OMNIVERSAL_COIL_TIER_PARALLEL[index] = SERVER_BUILDER
                     .comment("普通线圈 " + tier + " 阶的单任务最大并行数")
-                    .defineInRange("coil_tier_" + tier + "_single_task_parallel",
+                    .translation("useless_mod.configuration." + keyPrefix + "single_task_parallel")
+                    .defineInRange(keyPrefix + "single_task_parallel",
                             1L << (tier * 2), 1L, Long.MAX_VALUE);
             OMNIVERSAL_COIL_TIER_ENERGY_DIVISOR[index] = SERVER_BUILDER
                     .comment("普通线圈 " + tier + " 阶的能耗除数")
-                    .defineInRange("coil_tier_" + tier + "_energy_divisor", 1 << tier, 1, Integer.MAX_VALUE);
+                    .translation("useless_mod.configuration." + keyPrefix + "energy_divisor")
+                    .defineInRange(keyPrefix + "energy_divisor", 1 << tier, 1, Integer.MAX_VALUE);
             OMNIVERSAL_COIL_TIER_TIME_MULTIPLIER[index] = SERVER_BUILDER
                     .comment("普通线圈 " + tier + " 阶的处理时间倍率")
-                    .defineInRange("coil_tier_" + tier + "_time_multiplier",
+                    .translation("useless_mod.configuration." + keyPrefix + "time_multiplier")
+                    .defineInRange(keyPrefix + "time_multiplier",
                             1.0 / (1L << tier), 0.0, 1.0);
             OMNIVERSAL_COIL_TIER_ASH_SUPPRESSION[index] = SERVER_BUILDER
                     .comment("Coil tier " + tier + " ash suppression percentage")
-                    .defineInRange("coil_tier_" + tier + "_ash_suppression", tier * 10, 0, 100);
+                    .translation("useless_mod.configuration." + keyPrefix + "ash_suppression")
+                    .defineInRange(keyPrefix + "ash_suppression", tier * 10, 0, 100);
         }
         OMNIVERSAL_USEFUL_TIER_THREADS = SERVER_BUILDER
                 .comment("有用级线圈的最大AE任务数")
+                .translation("useless_mod.configuration.useful_tier_threads")
                 .defineInRange("useful_tier_threads", 11, 1, Integer.MAX_VALUE);
         OMNIVERSAL_USEFUL_TIER_ASH_SUPPRESSION = SERVER_BUILDER
                 .comment("Useful coil ash suppression percentage")
+                .translation("useless_mod.configuration.useful_tier_ash_suppression")
                 .defineInRange("useful_tier_ash_suppression", 100, 0, 100);
         OMNIVERSAL_ASH_FULL_BLOCKS_WORK = SERVER_BUILDER
                 .comment("Stop processing until a full muffler ash slot is emptied")
+                .translation("useless_mod.configuration.ash_full_blocks_work")
                 .define("ash_full_blocks_work", true);
         OMNIVERSAL_ASH_TOXIC_ENABLED = SERVER_BUILDER
                 .comment("Accumulated ash can apply negative effects to nearby living entities")
+                .translation("useless_mod.configuration.ash_toxic_enabled")
                 .define("ash_toxic_enabled", true);
         OMNIVERSAL_ASH_TOXIC_MAX_CHANCE = SERVER_BUILDER
                 .comment("Maximum per-second effect chance at full ash (1000 = 100%)")
+                .translation("useless_mod.configuration.ash_toxic_max_chance")
                 .defineInRange("ash_toxic_max_chance", 300, 0, 1000);
         OMNIVERSAL_ASH_TOXIC_RADIUS = SERVER_BUILDER
+                .translation("useless_mod.configuration.ash_toxic_radius")
                 .defineInRange("ash_toxic_radius", 4.0, 0.5, 32.0);
         OMNIVERSAL_ASH_TOXIC_DURATION = SERVER_BUILDER
                 .comment("Ash effect duration in seconds")
+                .translation("useless_mod.configuration.ash_toxic_duration")
                 .defineInRange("ash_toxic_duration", 5, 1, 60);
         SERVER_BUILDER.pop();
 
@@ -596,17 +612,20 @@ public class ConfigManager {
                         entry -> entry instanceof String);
         SERVER_BUILDER.pop();
 
-        SERVER_BUILDER.push("mekanism_upgrade");
+        SERVER_BUILDER.translation("useless_mod.configuration.mekanism_upgrade").push("mekanism_upgrade");
         TIME_MULTIPLIER = SERVER_BUILDER
                 .comment("速度升级增强倍率")
+                .translation("useless_mod.configuration.time_multiplier")
                 .defineInRange("time_multiplier", 10, 1, Integer.MAX_VALUE);
 
         ELECTRICITY_MULTIPLIER = SERVER_BUILDER
                 .comment("能量升级节电增强倍率")
+                .translation("useless_mod.configuration.electricity_multiplier")
                 .defineInRange("electricity_multiplier", 1, 1, Integer.MAX_VALUE);
 
         CAPACITY_MULTIPLIER = SERVER_BUILDER
                 .comment("能量升级储电增强倍率")
+                .translation("useless_mod.configuration.capacity_multiplier")
                 .defineInRange("capacity_multiplier", 1, 1, Integer.MAX_VALUE);
 
         ENABLE_UPGRADE_COUNT_MODIFICATION = SERVER_BUILDER
@@ -616,6 +635,7 @@ public class ConfigManager {
 
         MAX_UPGRADE = SERVER_BUILDER
                 .comment("速度/能量升级数量上限，仅启用数量修改时生效")
+                .translation("useless_mod.configuration.max_upgrade")
                 .defineInRange("max_upgrade", 16, 1, 64);
         SERVER_BUILDER.pop();
 
@@ -624,12 +644,14 @@ public class ConfigManager {
         FURNACE_DRAW_APPFLUX_ENERGY = SERVER_BUILDER
                 .comment("万象炉是否自动从所在AE网络抽取AppliedFlux(应用通量)存储的FE能量",
                         "需要安装AppliedFlux且网络中有通量元件, 每tick抽取量受熔炉最大输入速率限制")
+                .translation("useless_mod.configuration.draw_appflux_energy")
                 .define("draw_appflux_energy", true);
 
         FURNACE_DRAW_AE_ENERGY = SERVER_BUILDER
                 .comment("万象炉是否直接抽取AE网络自身的能量(按 1 AE = 2 FE 折算)",
                         "警告: 会与网络中其他设备争抢供电, 网络储能不足时可能导致设备频繁掉线",
                         "在AppliedFlux抽取之后作为补充, 每tick总抽取量受熔炉最大输入速率限制")
+                .translation("useless_mod.configuration.draw_ae_energy")
                 .define("draw_ae_energy", false);
 
         FURNACE_AE_BATCH_RIPE_TICKS = SERVER_BUILDER
@@ -659,20 +681,26 @@ public class ConfigManager {
                 .defineInRange("ae_output_return_budget_millis", 8, 1, 200);
 
         for (int tier = 0; tier <= 10; tier++) {
+            String key = "furnace_tier_" + tier + "_threads";
             FURNACE_TIER_THREADS[tier] = SERVER_BUILDER
                     .comment("单方块熔炉 " + tier + " 阶的最大AE任务数")
-                    .defineInRange("furnace_tier_" + tier + "_threads", tier + 1, 1, Integer.MAX_VALUE);
+                    .translation("useless_mod.configuration." + key)
+                    .defineInRange(key, tier + 1, 1, Integer.MAX_VALUE);
         }
         for (int tier = 0; tier <= 9; tier++) {
+            String keyPrefix = "catalyst_tier_" + tier + "_";
             CATALYST_TIER_PARALLEL[tier] = SERVER_BUILDER
                     .comment("催化剂 " + tier + " 阶的普通配方并行数")
-                    .defineInRange("catalyst_tier_" + tier + "_parallel", 1 << tier, 1, Integer.MAX_VALUE);
+                    .translation("useless_mod.configuration." + keyPrefix + "parallel")
+                    .defineInRange(keyPrefix + "parallel", 1 << tier, 1, Integer.MAX_VALUE);
             CATALYST_TIER_ENERGY_DIVISOR[tier] = SERVER_BUILDER
                     .comment("催化剂 " + tier + " 阶的能耗除数")
-                    .defineInRange("catalyst_tier_" + tier + "_energy_divisor", 1, 1, Integer.MAX_VALUE);
+                    .translation("useless_mod.configuration." + keyPrefix + "energy_divisor")
+                    .defineInRange(keyPrefix + "energy_divisor", 1, 1, Integer.MAX_VALUE);
             CATALYST_TIER_TIME_MULTIPLIER[tier] = SERVER_BUILDER
                     .comment("催化剂 " + tier + " 阶的处理时间倍率")
-                    .defineInRange("catalyst_tier_" + tier + "_time_multiplier",
+                    .translation("useless_mod.configuration." + keyPrefix + "time_multiplier")
+                    .defineInRange(keyPrefix + "time_multiplier",
                             Math.max(0.1, 1.0 - tier * 0.1), 0.0, 1.0);
         }
 

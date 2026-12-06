@@ -47,11 +47,15 @@ public final class PortConfigScreen extends Screen {
         page=Math.min(page,Math.max(0,(values.size()-1)/rows()));
         int start=page*rows();
         for(int i=start;i<Math.min(values.size(),start+rows());i++) {
-            var value=values.get(i); int y=60+(i-start)*40;
-            EditBox box=new EditBox(font,15,y+13,width-30,20,Component.literal(String.join(".",value.getPath())));
+            var value = values.get(i);
+            int y = 60 + (i - start) * 40;
+            ForgeConfigSpec.ValueSpec rule = spec.getSpec().get(value.getPath());
+            String path = String.join(".", value.getPath());
+            String key = rule.getTranslationKey();
+            Component label = key == null ? Component.literal(path) : Component.translatableWithFallback(key, path);
+            EditBox box = new EditBox(font, 15, y + 13, width - 30, 20, label);
             box.setMaxLength(32767); Object current=value.get();
             box.setValue(current instanceof List<?> ? JSON.toJson(current) : String.valueOf(current));
-            ForgeConfigSpec.ValueSpec rule=spec.getSpec().get(value.getPath());
             if(rule.getComment()!=null) box.setTooltip(Tooltip.create(Component.literal(rule.getComment())));
             editors.put(value,box); addRenderableWidget(box);
         }
@@ -77,7 +81,7 @@ public final class PortConfigScreen extends Screen {
             for(var entry:editors.entrySet()) {
                 var key=entry.getKey(); Object parsed=parse(key.get(),entry.getValue().getValue());
                 ForgeConfigSpec.ValueSpec rule=spec.getSpec().get(key.getPath());
-                if(!rule.test(parsed)) throw new IllegalArgumentException(String.join(".",key.getPath()));
+                if(!rule.test(parsed)) throw new IllegalArgumentException(entry.getValue().getMessage().getString());
                 pending.put(key,parsed);
             }
             pending.forEach((key,value)->((ForgeConfigSpec.ConfigValue)key).set(value)); spec.save();
@@ -88,8 +92,10 @@ public final class PortConfigScreen extends Screen {
     @Override public void render(GuiGraphics graphics,int mouseX,int mouseY,float partialTick) {
         renderBackground(graphics); super.render(graphics,mouseX,mouseY,partialTick);
         graphics.drawCenteredString(font,title,width/2,8,0xFFFFFF);
-        int start=page*rows();
-        for(int i=start;i<Math.min(values.size(),start+rows());i++) graphics.drawString(font,font.plainSubstrByWidth(String.join(".",values.get(i).getPath()),width-30),15,60+(i-start)*40,0xFFFFFF);
+        for (EditBox box : editors.values()) {
+            String label = font.plainSubstrByWidth(box.getMessage().getString(), box.getWidth());
+            graphics.drawString(font, label, box.getX(), box.getY() - 13, 0xFFFFFF);
+        }
         graphics.drawString(font,font.plainSubstrByWidth(message,width-30),15,height-30,0xFFFF80);
     }
 }

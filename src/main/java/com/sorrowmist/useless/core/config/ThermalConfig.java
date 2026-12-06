@@ -17,15 +17,32 @@ public final class ThermalConfig {
     public static ForgeConfigSpec.BooleanValue BASE_MOD_AFFECT_PARALLEL;
 
     public static void define(ForgeConfigSpec.Builder builder) {
-        builder.push("thermal_parallel");
-        PARALLEL_INCREASE_ITEM_CAPACITY = builder.define("parallel_increase_item_capacity", true);
-        PARALLEL_INCREASE_FLUID_CAPACITY = builder.define("parallel_increase_fluid_capacity", true);
-        PARALLEL_INCREASE_ENERGY_CAPACITY = builder.define("parallel_increase_energy_capacity", false);
-        PARALLEL_INCREASE_ITEM_TRANSFER = builder.define("parallel_increase_item_transfer", true);
-        PARALLEL_INCREASE_FLUID_TRANSFER = builder.define("parallel_increase_fluid_transfer", true);
-        PARALLEL_INCREASE_ENERGY_TRANSFER = builder.define("parallel_increase_energy_transfer", true);
-        PARALLEL_INCREASE_ENERGY_CONSUMPTION = builder.define("parallel_increase_energy_consumption", false);
-        BASE_MOD_AFFECT_PARALLEL = builder.define("base_mod_affect_parallel", false);
+        String groupKey = "useless_mod.configuration.thermal_parallel";
+        builder.translation(groupKey).push("thermal_parallel");
+        PARALLEL_INCREASE_ITEM_CAPACITY = builder
+                .translation(groupKey + ".parallel_increase_item_capacity")
+                .define("parallel_increase_item_capacity", true);
+        PARALLEL_INCREASE_FLUID_CAPACITY = builder
+                .translation(groupKey + ".parallel_increase_fluid_capacity")
+                .define("parallel_increase_fluid_capacity", true);
+        PARALLEL_INCREASE_ENERGY_CAPACITY = builder
+                .translation(groupKey + ".parallel_increase_energy_capacity")
+                .define("parallel_increase_energy_capacity", false);
+        PARALLEL_INCREASE_ITEM_TRANSFER = builder
+                .translation(groupKey + ".parallel_increase_item_transfer")
+                .define("parallel_increase_item_transfer", true);
+        PARALLEL_INCREASE_FLUID_TRANSFER = builder
+                .translation(groupKey + ".parallel_increase_fluid_transfer")
+                .define("parallel_increase_fluid_transfer", true);
+        PARALLEL_INCREASE_ENERGY_TRANSFER = builder
+                .translation(groupKey + ".parallel_increase_energy_transfer")
+                .define("parallel_increase_energy_transfer", true);
+        PARALLEL_INCREASE_ENERGY_CONSUMPTION = builder
+                .translation(groupKey + ".parallel_increase_energy_consumption")
+                .define("parallel_increase_energy_consumption", false);
+        BASE_MOD_AFFECT_PARALLEL = builder
+                .translation(groupKey + ".base_mod_affect_parallel")
+                .define("base_mod_affect_parallel", false);
         builder.pop();
     }
 

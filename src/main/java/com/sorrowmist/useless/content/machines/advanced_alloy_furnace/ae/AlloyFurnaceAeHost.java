@@ -2,10 +2,22 @@ package com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.IManagedGridNode;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 public interface AlloyFurnaceAeHost extends CraftingTaskContext {
+    // Keep the AE manager's host accessors stable across Forge mappings.
+    @Nullable
+    default Level getHostLevel() {
+        return getLevel();
+    }
+
+    default BlockPos getHostBlockPos() {
+        return getBlockPos();
+    }
+
     @Nullable
     IManagedGridNode getMainNode();
 

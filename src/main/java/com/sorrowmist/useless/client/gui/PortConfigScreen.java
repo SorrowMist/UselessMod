@@ -8,6 +8,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.common.ForgeConfigSpec;
 import java.util.*;
@@ -21,8 +22,8 @@ public final class PortConfigScreen extends Screen {
     private final Map<ForgeConfigSpec.ConfigValue<?>, EditBox> editors = new LinkedHashMap<>();
     private int page;
     private boolean singleSpec;
-    private String message = "";
-    public PortConfigScreen(Screen parent) { super(Component.literal("Useless Mod 配置")); this.parent = parent; }
+    private Component message = Component.empty();
+    public PortConfigScreen(Screen parent) { super(text("title")); this.parent = parent; }
     public PortConfigScreen(Screen parent, ForgeConfigSpec selected, Component title) {
         super(title); this.parent=parent; this.spec=selected; this.singleSpec=true;
     }
@@ -32,16 +33,16 @@ public final class PortConfigScreen extends Screen {
             else if (value instanceof UnmodifiableConfig nested) collect(nested);
         }
     }
-    private void select(ForgeConfigSpec selected) { spec=selected; page=0; message=""; rebuildWidgets(); }
+    private void select(ForgeConfigSpec selected) { spec=selected; page=0; message=Component.empty(); rebuildWidgets(); }
     private int rows() { return Math.max(1, (height-135)/40); }
     @Override protected void init() {
         values.clear(); editors.clear();
         if (spec.isLoaded()) collect(spec.getValues());
         values.sort(Comparator.comparing(value -> String.join(".",value.getPath())));
         if (!singleSpec) {
-        addRenderableWidget(Button.builder(Component.literal("通用"),b->select(ConfigManager.COMMON_SPEC)).bounds(width/2-155,25,100,20).build());
-        addRenderableWidget(Button.builder(Component.literal("客户端"),b->select(ConfigManager.CLIENT_SPEC)).bounds(width/2-50,25,100,20).build());
-        Button server=Button.builder(Component.literal("单人存档"),b->select(ConfigManager.SERVER_SPEC)).bounds(width/2+55,25,100,20).build();
+        addRenderableWidget(Button.builder(text("common"),b->select(ConfigManager.COMMON_SPEC)).bounds(width/2-155,25,100,20).build());
+        addRenderableWidget(Button.builder(text("client"),b->select(ConfigManager.CLIENT_SPEC)).bounds(width/2-50,25,100,20).build());
+        Button server=Button.builder(text("server"),b->select(ConfigManager.SERVER_SPEC)).bounds(width/2+55,25,100,20).build();
         server.active=minecraft.hasSingleplayerServer() && ConfigManager.SERVER_SPEC.isLoaded(); addRenderableWidget(server);
         }
         page=Math.min(page,Math.max(0,(values.size()-1)/rows()));
@@ -56,17 +57,31 @@ public final class PortConfigScreen extends Screen {
             EditBox box = new EditBox(font, 15, y + 13, width - 30, 20, label);
             box.setMaxLength(32767); Object current=value.get();
             box.setValue(current instanceof List<?> ? JSON.toJson(current) : String.valueOf(current));
-            if(rule.getComment()!=null) box.setTooltip(Tooltip.create(Component.literal(rule.getComment())));
+            Component hint = tooltip(key, rule.getComment());
+            if (hint != null) box.setTooltip(Tooltip.create(hint));
             editors.put(value,box); addRenderableWidget(box);
         }
-        addRenderableWidget(Button.builder(Component.literal("上一页"),b->{page--;rebuildWidgets();}).bounds(15,height-60,75,20).build()).active=page>0;
-        addRenderableWidget(Button.builder(Component.literal("下一页"),b->{page++;rebuildWidgets();}).bounds(95,height-60,75,20).build()).active=(page+1)*rows()<values.size();
-        addRenderableWidget(Button.builder(Component.literal("保存本页"),b->save()).bounds(width-175,height-60,75,20).build()).active=spec.isLoaded();
+        addRenderableWidget(Button.builder(text("previous"),b->{page--;rebuildWidgets();}).bounds(15,height-60,75,20).build()).active=page>0;
+        addRenderableWidget(Button.builder(text("next"),b->{page++;rebuildWidgets();}).bounds(95,height-60,75,20).build()).active=(page+1)*rows()<values.size();
+        addRenderableWidget(Button.builder(text("save"),b->save()).bounds(width-175,height-60,75,20).build()).active=spec.isLoaded();
         addRenderableWidget(Button.builder(Component.translatable("gui.done"),b->onClose()).bounds(width-95,height-60,80,20).build());
-        if(!spec.isLoaded()) message="该配置尚未加载。";
+        if(!spec.isLoaded()) message=text("not_loaded");
     }
+    private static Component text(String key, Object... args) {
+        return Component.translatable("gui.useless_mod.forge_config." + key, args);
+    }
+
+    private static Component tooltip(String key, String comment) {
+        if (key != null) {
+            Language language = Language.getInstance();
+            if (language.has(key + ".tooltip")) return Component.translatable(key + ".tooltip");
+            if (language.has(key + ".comment")) return Component.translatable(key + ".comment");
+        }
+        return comment == null ? null : Component.literal(comment);
+    }
+
     private Object parse(Object original,String text) {
-        if(original instanceof Boolean) { if(!text.equalsIgnoreCase("true")&&!text.equalsIgnoreCase("false")) throw new IllegalArgumentException("请输入 true 或 false"); return Boolean.parseBoolean(text); }
+        if(original instanceof Boolean) { if(!text.equalsIgnoreCase("true")&&!text.equalsIgnoreCase("false")) throw new IllegalArgumentException(text("invalid_boolean").getString()); return Boolean.parseBoolean(text); }
         if(original instanceof Integer) return Integer.valueOf(text);
         if(original instanceof Long) return Long.valueOf(text);
         if(original instanceof Double) return Double.valueOf(text);
@@ -85,8 +100,8 @@ public final class PortConfigScreen extends Screen {
                 pending.put(key,parsed);
             }
             pending.forEach((key,value)->((ForgeConfigSpec.ConfigValue)key).set(value)); spec.save();
-            message="已保存。标记为需要重启的配置将在重启后生效。";
-        } catch(RuntimeException invalid) { message="未保存："+Objects.toString(invalid.getMessage(),"配置值无效"); }
+            message=text("saved");
+        } catch(RuntimeException invalid) { message=text("save_failed", Objects.toString(invalid.getMessage(), text("invalid_value").getString())); }
     }
     @Override public void onClose(){minecraft.setScreen(parent);}
     @Override public void render(GuiGraphics graphics,int mouseX,int mouseY,float partialTick) {
@@ -96,6 +111,6 @@ public final class PortConfigScreen extends Screen {
             String label = font.plainSubstrByWidth(box.getMessage().getString(), box.getWidth());
             graphics.drawString(font, label, box.getX(), box.getY() - 13, 0xFFFFFF);
         }
-        graphics.drawString(font,font.plainSubstrByWidth(message,width-30),15,height-30,0xFFFF80);
+        graphics.drawString(font,font.plainSubstrByWidth(message.getString(),width-30),15,height-30,0xFFFF80);
     }
 }

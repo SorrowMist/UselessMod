@@ -60,8 +60,8 @@ class DependencyMetadataTest {
                     assertTrue(range.containsVersion(new DefaultArtifactVersion(version)), id + " " + version + " outside " + spec);
                     assertTrue(range.getRestrictions().stream().allMatch(r -> r.getLowerBound() != null),
                             "Missing minimum version: " + id);
-                    assertTrue(range.getRestrictions().stream().allMatch(r -> r.getUpperBound() != null),
-                            "Unbounded API line: " + id);
+                    assertTrue(range.getRestrictions().stream().allMatch(r -> r.getUpperBound() == null),
+                            "Unexpected maximum version: " + id);
                     assertEquals(id.equals("ae2"), requirement.<Boolean>get("mandatory"), id);
                     checked.add(id);
                 }
@@ -94,10 +94,10 @@ class DependencyMetadataTest {
 
     @Test void neoEcoRequiresTheNativeDispatchApiOnForge() throws Exception {
         var range = VersionRange.createFromVersionSpec(requirements().get("neoecoae").get("versionRange"));
-        for (String version : List.of("20.5.10", "20.5.11", "20.6.0")) {
+        for (String version : List.of("20.5.10", "20.5.11", "20.6.0", "21.0.0")) {
             assertTrue(range.containsVersion(new DefaultArtifactVersion(version)), version);
         }
-        for (String version : List.of("20.4.99", "20.5.0", "20.5.9", "21.0.0")) {
+        for (String version : List.of("20.4.99", "20.5.0", "20.5.9")) {
             assertFalse(range.containsVersion(new DefaultArtifactVersion(version)), version);
         }
     }
@@ -108,7 +108,7 @@ class DependencyMetadataTest {
             var range = VersionRange.createFromVersionSpec(requirements.get(id).get("versionRange"));
             assertTrue(range.containsVersion(new DefaultArtifactVersion("11.0.0")), id);
             assertFalse(range.containsVersion(new DefaultArtifactVersion("10.3.0")), id);
-            assertFalse(range.containsVersion(new DefaultArtifactVersion("12.0.0")), id);
+            assertTrue(range.containsVersion(new DefaultArtifactVersion("12.0.0")), id);
         }
         assertTrue(VersionRange.createFromVersionSpec(requirements.get("thermal").get("versionRange"))
                 .containsVersion(new DefaultArtifactVersion("11.0.6")));

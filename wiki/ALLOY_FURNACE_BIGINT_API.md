@@ -348,9 +348,7 @@ outputs are still chunked back into the ME network as usual — the callbacks ar
 
 ## 5. Complete example
 
-`com.sorrowmist.useless.api.crafting.bigint.example.ExampleBigIntegerCpuAdapter` is a reference
-implementation you can copy, covering the whole discovery → capacity → admission → commit → output
-callback flow. Its dispatch entry point, simplified:
+The dispatch example covers target discovery, capacity, admission, and commit.
 
 ```java
 public static BigInteger dispatch(IGrid grid, IPatternDetails pattern,

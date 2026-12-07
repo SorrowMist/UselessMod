@@ -315,9 +315,7 @@ ME 网络，只是不发这些回调、也不会调用 `claimOutputs`。
 
 ## 5. 完整示例
 
-`com.sorrowmist.useless.api.crafting.bigint.example.ExampleBigIntegerCpuAdapter`
-是一个可直接照抄的参考实现，包含完整的发现 → 容量 → 准入 → 提交 → 产物交付流程。
-其发配入口简化后是这样：
+下面的发配示例依次执行目标发现、容量检查、准入和提交。
 
 ```java
 public static BigInteger dispatch(IGrid grid, IPatternDetails pattern,

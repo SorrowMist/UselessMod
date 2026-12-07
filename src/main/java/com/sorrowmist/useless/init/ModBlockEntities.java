@@ -118,10 +118,7 @@ public final class ModBlockEntities {
      * JVM must not resolve AppMek's capability types on a server that does not install AppMek.
      */
     private static void invokeOptionalCapabilityLoader(String className, RegisterCapabilitiesEvent event) {
-        if (!OptionalIntegration.hasClass(className)) {
-            UselessMod.LOGGER.debug("Optional capability loader {} is not present in this build", className);
-            return;
-        }
+        if (!OptionalIntegration.hasClass(className)) return;
         try {
             Class<?> loader = Class.forName(className, true, ModBlockEntities.class.getClassLoader());
             loader.getMethod("registerCapabilities", RegisterCapabilitiesEvent.class).invoke(null, event);

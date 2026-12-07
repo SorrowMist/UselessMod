@@ -29,6 +29,8 @@ public final class OptionalIntegration {
         } catch (InvocationTargetException e) {
             reportFailure(modId, className, method, e.getCause());
             return absent;
+        } catch (ClassNotFoundException ignored) {
+            return absent;
         } catch (ReflectiveOperationException | LinkageError e) {
             reportFailure(modId, className, method, e);
             return absent;
@@ -39,21 +41,11 @@ public final class OptionalIntegration {
     }
 
     /**
-     * Optional integrations must not take the game down. A missing class is common
-     * when this Forge build intentionally excludes a NeoForge-only adapter; report
-     * the first occurrence once and let the caller continue with its fallback.
+     * Report a failing integration once while callers continue with their fallback.
      */
     private static void reportFailure(String modId, String className, String method, Throwable cause) {
         String key = modId + "#" + className + "#" + method;
         if (REPORTED_FAILURES.add(key)) {
-            boolean missing = cause instanceof ClassNotFoundException
-                    || cause instanceof NoClassDefFoundError;
-            if (missing) {
-                // Build-profile exclusions are expected; keep them out of normal logs.
-                LOGGER.debug("Optional integration {} is not present at {}#{}; skipping it",
-                        modId, className, method);
-                return;
-            }
             if (cause == null) {
                 LOGGER.warn("Optional integration {} is unavailable or failed at {}#{}; skipping it",
                         modId, className, method);

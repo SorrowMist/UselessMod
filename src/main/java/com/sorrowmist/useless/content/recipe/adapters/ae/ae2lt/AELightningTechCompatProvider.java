@@ -36,6 +36,10 @@ public final class AELightningTechCompatProvider {
             ResourceLocation.fromNamespaceAndPath("ae2", "annihilation_plane");
     private static final ResourceLocation OVERLOAD_TNT_ID =
             ResourceLocation.fromNamespaceAndPath("ae2lt", "overload_tnt");
+    // AE2LT moved the research note into the Pigmee addon; older AE2LT still registers it itself.
+    private static final List<ResourceLocation> RESEARCH_NOTE_IDS = List.of(
+            ResourceLocation.fromNamespaceAndPath("pigmeecraft", "research_note"),
+            ResourceLocation.fromNamespaceAndPath("ae2lt", "research_note"));
     private static final int MATERIAL_WATER_AMOUNT = 1;
     private static final long MATERIAL_ENERGY = 2000L;
     private static final int MATERIAL_PROCESS_TIME = 200;
@@ -100,7 +104,11 @@ public final class AELightningTechCompatProvider {
         }
 
         Item overloadTnt = BuiltInRegistries.ITEM.getOptional(OVERLOAD_TNT_ID).orElse(null);
-        if (overloadTnt != null && overloadTnt != Items.AIR) {
+        Item researchNote = RESEARCH_NOTE_IDS.stream()
+                .flatMap(id -> BuiltInRegistries.ITEM.getOptional(id).stream())
+                .filter(item -> item != Items.AIR)
+                .findFirst().orElse(null);
+        if (overloadTnt != null && overloadTnt != Items.AIR && researchNote != null) {
             recipes.add(createItemRecipe(
                     ResourceLocation.fromNamespaceAndPath(
                             "ae2lt", "research_note_from_lightning_collapse_matrix"),
@@ -108,7 +116,7 @@ public final class AELightningTechCompatProvider {
                             new CountedIngredient(
                                     Ingredient.of(ModItems.LIGHTNING_COLLAPSE_MATRIX.get()), 1000L),
                             new CountedIngredient(Ingredient.of(overloadTnt), 1L)),
-                    new ItemStack(ModItems.RESEARCH_NOTE.get())));
+                    new ItemStack(researchNote)));
         }
 
         return List.copyOf(recipes);

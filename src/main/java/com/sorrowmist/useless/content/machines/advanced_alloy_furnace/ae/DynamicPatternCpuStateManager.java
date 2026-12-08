@@ -34,6 +34,7 @@ public final class DynamicPatternCpuStateManager {
     private final Map<Object, CpuState> states = new WeakHashMap<>();
     private final Map<UUID, EcoState> ecoStates = new LinkedHashMap<>();
     private final Map<UUID, LinkedHashSet<Object>> stagedEcoOwners = new HashMap<>();
+    private final Map<UUID, EcoState> ae2ltStates = new LinkedHashMap<>();
 
     private DynamicPatternCpuStateManager() {
     }
@@ -71,7 +72,7 @@ public final class DynamicPatternCpuStateManager {
             states.put(logic, state);
         }
         state.register(pattern, finalOutputKey, pushedCopies);
-        if (ECO_CPU_LOGIC_CLASS.equals(logic.getClass().getName())) {
+        if (isEcoCpuLogic(logic)) {
             stagedEcoOwners.computeIfAbsent(craftingId, ignored -> new LinkedHashSet<>()).add(logic);
         }
     }
@@ -264,6 +265,94 @@ public final class DynamicPatternCpuStateManager {
             return ClaimResult.EMPTY;
         }
         EcoState state = ecoStates.get(craftingId);
+        return state == null ? ClaimResult.EMPTY : state.pending.claimExact(expectedKey, amount, true);
+    }
+
+    // ---- AE2LT time-wheel CPU (public API, one state per crafting job) ----
+
+    public synchronized void ensureAe2ltJob(UUID craftingId, Object cpu, Supplier<?> grid) {
+        Objects.requireNonNull(craftingId, "craftingId");
+        EcoState state = ae2ltStates.get(craftingId);
+        if (state == null) {
+            ae2ltStates.put(craftingId, new EcoState(craftingId, cpu, grid, new CpuState(craftingId)));
+        } else {
+            state.cpu = cpu;
+            state.grid = grid;
+        }
+    }
+
+    public synchronized boolean hasAe2ltJob(@Nullable UUID craftingId) {
+        return craftingId != null && ae2ltStates.containsKey(craftingId);
+    }
+
+    public synchronized void readAe2ltJob(
+            UUID craftingId, Object cpu, Supplier<?> grid, CompoundTag tag, HolderLookup.Provider registries) {
+        Objects.requireNonNull(craftingId, "craftingId");
+        ae2ltStates.put(craftingId, new EcoState(
+                craftingId, cpu, grid, CpuState.fromTag(craftingId, tag, registries)));
+    }
+
+    @Nullable
+    public synchronized CompoundTag writeAe2ltJob(UUID craftingId, HolderLookup.Provider registries) {
+        EcoState state = ae2ltStates.get(craftingId);
+        return state == null || state.pending.isEmpty() ? null : state.pending.toTag(registries);
+    }
+
+    public synchronized void clearAe2ltJob(UUID craftingId) {
+        ae2ltStates.remove(craftingId);
+    }
+
+    public synchronized void registerAe2ltDispatch(
+            UUID craftingId, DynamicComponentPattern pattern, @Nullable AEKey finalOutputKey, long pushedCopies) {
+        Objects.requireNonNull(craftingId, "craftingId");
+        Objects.requireNonNull(pattern, "pattern");
+        if (pushedCopies <= 0L) {
+            throw new IllegalArgumentException("pushedCopies must be > 0");
+        }
+        EcoState state = ae2ltStates.get(craftingId);
+        if (state != null) {
+            state.pending.register(pattern, finalOutputKey, pushedCopies);
+        }
+    }
+
+    public synchronized boolean hasAe2ltPendingOnGrid(Object grid) {
+        if (grid == null) {
+            return false;
+        }
+        for (EcoState state : ae2ltStates.values()) {
+            if (!state.pending.isEmpty() && state.grid.get() == grid) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public synchronized List<EcoCandidate> ae2ltCandidates(Object grid, ResourceLocation itemId) {
+        if (grid == null || itemId == null || ae2ltStates.isEmpty()) {
+            return List.of();
+        }
+        List<EcoCandidate> result = new ArrayList<>();
+        for (EcoState state : ae2ltStates.values()) {
+            if (state.pending.isEmpty() || state.grid.get() != grid) {
+                continue;
+            }
+            for (PendingSnapshot pending : state.pending.snapshots()) {
+                if (itemId.equals(pending.itemId()) && pending.remainingAmount() > 0L) {
+                    result.add(new EcoCandidate(
+                            state.craftingId, state.cpu, pending.exactExpectedKey(), pending.remainingAmount()));
+                }
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    public synchronized ClaimResult claimAe2ltExact(UUID craftingId, AEKey expectedKey, long amount) {
+        Objects.requireNonNull(craftingId, "craftingId");
+        Objects.requireNonNull(expectedKey, "expectedKey");
+        if (amount <= 0L) {
+            return ClaimResult.EMPTY;
+        }
+        EcoState state = ae2ltStates.get(craftingId);
         return state == null ? ClaimResult.EMPTY : state.pending.claimExact(expectedKey, amount, true);
     }
 
@@ -626,6 +715,16 @@ public final class DynamicPatternCpuStateManager {
             this.pending = pending;
             this.wasStaged = false;
         }
+    }
+
+    /** ECO keeps this legacy class as the base of its moved CPU logic, so match the hierarchy, not the exact name. */
+    private static boolean isEcoCpuLogic(Object logic) {
+        for (Class<?> type = logic.getClass(); type != null; type = type.getSuperclass()) {
+            if (ECO_CPU_LOGIC_CLASS.equals(type.getName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Nullable

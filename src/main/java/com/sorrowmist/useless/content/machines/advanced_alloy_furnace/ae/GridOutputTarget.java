@@ -5,6 +5,8 @@ import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.MEStorage;
+import com.sorrowmist.useless.compat.ae2lt.Ae2ltCompat;
+import com.sorrowmist.useless.compat.ae2lt.Ae2ltDynamicOutputCompat;
 import com.sorrowmist.useless.compat.neoecoae.NeoEcoDynamicOutputCompat;
 import net.neoforged.fml.ModList;
 import org.jetbrains.annotations.NotNull;
@@ -36,25 +38,32 @@ public final class GridOutputTarget implements CraftingAeOutputTarget {
     private final IActionSource source;
     /** 构造时判定一次即可：模块是否加载在整个运行期不变。 */
     private final boolean ecoCompatLoaded;
+    /** AE2LT 时间轮 CPU 的动态产物认领；仅在 AE2LT 提供公开 API 时启用。 */
+    private final boolean ae2ltCompatActive;
 
     public GridOutputTarget(@Nullable IGrid grid, @NotNull MEStorage storage, @NotNull IActionSource source) {
         this.grid = grid;
         this.storage = storage;
         this.source = source;
         this.ecoCompatLoaded = ModList.get().isLoaded("neoecoae");
+        this.ae2ltCompatActive = Ae2ltCompat.isActive();
     }
 
     @Override
     public boolean supportsClaimHoisting() {
-        return this.ecoCompatLoaded;
+        return this.ecoCompatLoaded || this.ae2ltCompatActive;
     }
 
     @Override
     public long claim(@NotNull AEKey key, long totalAmount) {
-        if (!this.ecoCompatLoaded || this.grid == null || key == null || totalAmount <= 0L) {
+        if (this.grid == null || key == null || totalAmount <= 0L) {
             return 0L;
         }
-        return NeoEcoDynamicOutputCompat.claim(this.grid, key, totalAmount);
+        long claimed = this.ecoCompatLoaded ? NeoEcoDynamicOutputCompat.claim(this.grid, key, totalAmount) : 0L;
+        if (this.ae2ltCompatActive && claimed < totalAmount) {
+            claimed += Ae2ltDynamicOutputCompat.claim(this.grid, key, totalAmount - claimed);
+        }
+        return claimed;
     }
 
     @Override

@@ -9,6 +9,7 @@ import com.sorrowmist.useless.content.items.BeefTimeAcceleration;
 import com.sorrowmist.useless.content.recipe.adapters.occultism.OccultismSpiritEggHandler;
 import com.sorrowmist.useless.utils.mining.RightClickChainer;
 import com.sorrowmist.useless.compat.constructionwand.ConstructionWandLogic;
+import com.sorrowmist.useless.compat.ae2lt.Ae2ltCompat;
 import com.sorrowmist.useless.compat.neoecoae.NeoEcoCompat;
 import com.sorrowmist.useless.compat.neoecoae.compact.NeoEcoCompactRegistry;
 import com.sorrowmist.useless.content.recipe.adapters.RecipeAdapterCompatRegistry;
@@ -111,6 +112,9 @@ public class UselessMod {
         RecipeAdapterCompatRegistry.init(event);
         if (ModList.get().isLoaded("neoecoae")) {
             NeoEcoCompat.initialize();
+        }
+        if (ModList.get().isLoaded("ae2lt")) {
+            Ae2ltCompat.initialize();
         }
     }
 

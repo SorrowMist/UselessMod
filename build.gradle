@@ -309,7 +309,7 @@ dependencies {
     // com.moakiee.ae2lt.api.crafting.timewheel: -Pae2ltCompileJar=/path/to/ae2lt.jar
     def ae2ltCompileJar = providers.gradleProperty('ae2ltCompileJar')
     compileOnly(ae2ltCompileJar.isPresent()
-            ? files(ae2ltCompileJar.get()) : "maven.modrinth:ae2-lightning-tech:2.1.0-beta.5")
+            ? files(ae2ltCompileJar.get()) : "maven.modrinth:ArHeh5Fz:phRkpLot")
     compileOnly "maven.modrinth:thunderbolt-core:2.0.0-beta.4"
     //implementation "curse.maven:data-energistics-1565514:8841396" // 1.21.1-3.2.2
     //implementation"curse.maven:not-enough-dataenergitic-and-ae2lighteningtech-1671687:8752847"

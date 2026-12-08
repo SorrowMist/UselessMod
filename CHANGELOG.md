@@ -5,6 +5,20 @@
 
 ## [Unreleased]
 
+## [2.4.6.12]
+
+### Added / 新增
+- 新增 AE2 Lightning Tech 时间轮 CPU 对高级合金炉和 ME 样板装配器的批量快速派单支持，并支持动态产物登记、存档和认领。
+  - Added batch fast-path dispatch from AE2 Lightning Tech time-wheel CPUs to Advanced Alloy Furnaces and ME Pattern Assemblers, with dynamic output tracking, persistence, and claiming.
+
+### Changed / 变更
+- AE2 Lightning Tech 研究笔记配方现在兼容 Pigmee addon 使用的 `pigmeecraft:research_note`，并保留对注册为 `ae2lt:research_note` 的旧版本的兼容。
+  - The AE2 Lightning Tech research-note recipe now supports the Pigmee addon's `pigmeecraft:research_note` and remains compatible with older versions that register it as `ae2lt:research_note`.
+
+### Performance / 性能
+- 优化高级合金炉 AE 批次派单，复用首批计算的精确输入统计，减少重复遍历；活跃任务追加批次时按实际倍率累计处理，并在等待或重试期间保留已检查的分批边界。
+  - Optimized Advanced Alloy Furnace AE batch dispatch by reusing exact input totals from the first batch and reducing repeated scans. Appended batches now accumulate according to the actual multiplier while preserving checked batch boundaries during waits and retries.
+
 ## [2.4.6.11]
 
 ### Added / 新增

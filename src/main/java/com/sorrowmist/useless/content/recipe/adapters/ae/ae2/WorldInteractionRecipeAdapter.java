@@ -8,6 +8,7 @@ import com.sorrowmist.useless.content.recipe.AdapterUtils;
 import com.sorrowmist.useless.content.recipe.AdvancedAlloyFurnaceRecipe;
 import com.sorrowmist.useless.content.recipe.CountedIngredient;
 import com.sorrowmist.useless.content.recipe.IRecipeAdapter;
+import com.sorrowmist.useless.init.ModItems;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -72,7 +73,8 @@ public final class WorldInteractionRecipeAdapter implements IRecipeAdapter<Trans
                 Ingredient.EMPTY,
                 0,
                 List.of(AdapterUtils.toMoldIngredient(mold)),
-                AlloyFurnaceMode.NORMAL
+                AlloyFurnaceMode.NORMAL,
+                tierFor(output)
         ));
     }
 
@@ -115,6 +117,14 @@ public final class WorldInteractionRecipeAdapter implements IRecipeAdapter<Trans
             }
         }
         return requirements;
+    }
+
+    private static int tierFor(ItemStack output) {
+        if (output.getItem() == ModItems.USELESS_INGOT_TIER_1.get()) return 1;
+        if (output.getItem() == ModItems.USELESS_INGOT_TIER_2.get()) return 2;
+        if (output.getItem() == ModItems.USELESS_INGOT_TIER_3.get()) return 3;
+        if (output.getItem() == ModItems.USELESS_INGOT_TIER_4.get()) return 4;
+        return AdvancedAlloyFurnaceRecipe.NO_EXPLICIT_TIER;
     }
 
     private static ItemStack moldFor(@Nullable TransformCircumstance circumstance) {

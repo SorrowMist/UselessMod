@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "C": {
+      "item": "ae2:formation_core"
+    },
+    "E": {
+      "item": "ae2:engineering_processor"
+    },
+    "G": {
+      "item": "useless_mod:useless_gear_tier_8"
+    },
+    "L": {
+      "item": "ae2:logic_processor"
+    },
+    "M": {
+      "item": "useless_mod:maintenance_hatch"
+    }
+  },
+  "pattern": [
+    "EGE",
+    "LML",
+    "ECE"
+  ],
+  "result": {
+    "count": 1,
+    "id": "useless_mod:auto_maintenance_hatch"
+  }
+}

@@ -4,21 +4,15 @@
   "id": "useless_mod:advanced_alloy/ingot/useless_ingot_tier_9",
   "ingredients": [
     {
-      "count": 8,
+      "count": 4,
       "ingredient": {
         "item": "minecraft:dragon_head"
       }
     },
     {
-      "count": 8,
+      "count": 4,
       "ingredient": {
-        "item": "minecraft:goat_horn"
-      }
-    },
-    {
-      "count": 8,
-      "ingredient": {
-        "item": "minecraft:rabbit_foot"
+        "item": "minecraft:heart_of_the_sea"
       }
     },
     {
@@ -34,15 +28,9 @@
       }
     },
     {
-      "count": 8,
+      "count": 2,
       "ingredient": {
         "item": "minecraft:heavy_core"
-      }
-    },
-    {
-      "count": 8,
-      "ingredient": {
-        "item": "minecraft:piglin_head"
       }
     },
     {

@@ -12,6 +12,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import org.jetbrains.annotations.NotNull;
 
@@ -37,6 +38,10 @@ public class UItemTagsProvider extends ItemTagsProvider {
     }
 
     private void addUselessModTags() {
+        this.tag(ModTags.RAW_MEATS)
+            .replace(false)
+            .add(Items.BEEF, Items.PORKCHOP, Items.MUTTON, Items.CHICKEN, Items.RABBIT);
+
         // 塑料方块物品标签：供「任意塑料方块 → 温度调节器」配方引用。
         // 注意：不能直接 copy 方块总标签——它只引用四个分类标签，而分类标签没有对应的物品标签；
         // 这里直接把全部塑料方块物品平铺进来。

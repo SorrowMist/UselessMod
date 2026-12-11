@@ -4,7 +4,7 @@
   "id": "useless_mod:advanced_alloy/ingot/useless_ingot_tier_5",
   "ingredients": [
     {
-      "count": 32,
+      "count": 16,
       "ingredient": {
         "item": "minecraft:wither_skeleton_skull"
       }

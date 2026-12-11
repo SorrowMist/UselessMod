@@ -12,6 +12,7 @@ public final class ModTags {
 
     public static final TagKey<Item> CATALYSTS = createItemTag("catalysts");
     public static final TagKey<Item> MOLDS = createItemTag("molds");
+    public static final TagKey<Item> RAW_MEATS = createItemTag("raw_meats");
     public static final TagKey<Block> OMNIVERSAL_FURNACE_CASINGS =
             BlockTags.create(ResourceLocation.fromNamespaceAndPath(UselessMod.MODID, "omniversal_furnace_casings"));
 

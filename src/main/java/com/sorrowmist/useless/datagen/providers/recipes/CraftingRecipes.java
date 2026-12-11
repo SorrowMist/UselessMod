@@ -113,9 +113,7 @@ public class CraftingRecipes extends RecipeProvider {
 
         // 一阶：浸入。首个条目为触发物品，投掷实体必须与之匹配。
         var tier1 = new ArrayList<Ingredient>();
-        repeat(tier1, Ingredient.of(Items.MUTTON), 16);
-        repeat(tier1, Ingredient.of(Items.BEEF), 16);
-        repeat(tier1, Ingredient.of(Items.PORKCHOP), 16);
+        repeat(tier1, Ingredient.of(ModTags.RAW_MEATS), 48);
         repeat(tier1, Ingredient.of(Items.IRON_INGOT), 16);
         repeat(tier1, Ingredient.of(Items.GOLD_INGOT), 16);
         repeat(tier1, Ingredient.of(Items.DIAMOND), 16);
@@ -127,7 +125,7 @@ public class CraftingRecipes extends RecipeProvider {
         repeat(tier2, Ingredient.of(Items.ROTTEN_FLESH), 16);
         repeat(tier2, Ingredient.of(Items.GUNPOWDER), 16);
         repeat(tier2, Ingredient.of(Items.BONE), 16);
-        repeat(tier2, Ingredient.of(AEItems.SKY_DUST), 64);
+        repeat(tier2, Ingredient.of(AEItems.SKY_DUST), 32);
         repeat(tier2, certusQuartz, 16);
         repeat(tier2, Ingredient.of(ModItems.USELESS_INGOT_TIER_1.get()), 1);
         TransformRecipeBuilder.transform(consumer, AppEng.makeId("transform/useless_ingot_tier_2"),
@@ -135,7 +133,7 @@ public class CraftingRecipes extends RecipeProvider {
 
         // 三阶：爆炸
         var tier3 = new ArrayList<Ingredient>();
-        repeat(tier3, Ingredient.of(Items.RED_NETHER_BRICKS), 16);
+        repeat(tier3, Ingredient.of(Items.NETHER_BRICKS), 16);
         repeat(tier3, Ingredient.of(Items.BLAZE_POWDER), 32);
         repeat(tier3, Ingredient.of(Items.GLOWSTONE_DUST), 32);
         repeat(tier3, Ingredient.of(AEItems.CERTUS_QUARTZ_DUST), 32);
@@ -149,8 +147,8 @@ public class CraftingRecipes extends RecipeProvider {
         // 现改为只吃紧邻的上一阶（二阶）与三阶锭，四阶正式成为三阶的下一环。
         var tier4 = new ArrayList<Ingredient>();
         repeat(tier4, Ingredient.of(Items.ENDER_EYE), 16);
-        repeat(tier4, Ingredient.of(Items.CHORUS_FLOWER), 16);
-        repeat(tier4, Ingredient.of(Items.PHANTOM_MEMBRANE), 32);
+        repeat(tier4, Ingredient.of(Items.POPPED_CHORUS_FRUIT), 16);
+        repeat(tier4, Ingredient.of(Items.PHANTOM_MEMBRANE), 16);
         repeat(tier4, Ingredient.of(Items.GOLD_BLOCK), 16);
         repeat(tier4, Ingredient.of(ModItems.USELESS_INGOT_TIER_2.get()), 1);
         repeat(tier4, Ingredient.of(ModItems.USELESS_INGOT_TIER_3.get()), 1);
@@ -653,9 +651,9 @@ public class CraftingRecipes extends RecipeProvider {
     private void addUselessIngotRecipes(RecipeOutput output) {
         // Tier 5 - 使用4阶无用锭作为输入材料；幻翼膜替换为潜影壳，机器等级限定为 LV.4
         // 能量卡 LV.4 容量上限：BASE_ENERGY_CAPACITY(100000) * 8 * 4 = 3200000
-        // 造价：上一阶锭 1 个，各类材料 32 个
+        // 造价：上一阶锭 1 个，凋灵骷髅头颅 16 个，其余材料各 32 个。
         AdvancedAlloyFurnaceRecipeBuilder.create()
-                                         .input(Ingredient.of(Items.WITHER_SKELETON_SKULL), 32)
+                                         .input(Ingredient.of(Items.WITHER_SKELETON_SKULL), 16)
                                          .input(Ingredient.of(Items.SHULKER_SHELL), 32)
                                          .input(Ingredient.of(Items.SEA_LANTERN), 32)
                                          .input(Ingredient.of(Items.GOLD_BLOCK), 32)
@@ -673,7 +671,7 @@ public class CraftingRecipes extends RecipeProvider {
         AdvancedAlloyFurnaceRecipeBuilder.create()
                                          .input(Ingredient.of(Items.DRAGON_BREATH), 16)
                                          .input(Ingredient.of(Items.TOTEM_OF_UNDYING), 8)
-                                         .input(Ingredient.of(Items.ENCHANTED_GOLDEN_APPLE), 8)
+                                         .input(Ingredient.of(Items.GOLDEN_APPLE), 8)
                                          .input(Ingredient.of(AEItems.FLUIX_DUST), 128)
                                          .input(Ingredient.of(Items.DIAMOND_BLOCK), 64)
                                          .input(Ingredient.of(ModItems.USELESS_INGOT_TIER_5.get()), 1)
@@ -690,8 +688,8 @@ public class CraftingRecipes extends RecipeProvider {
                                          .input(Ingredient.of(Items.NETHER_STAR), 8)
                                          .input(Ingredient.of(Items.WITHER_ROSE), 32)
                                          .input(Ingredient.of(Items.GHAST_TEAR), 32)
-                                         .input(Ingredient.of(AEItems.SINGULARITY), 128)
-                                         .input(Ingredient.of(Items.NETHERITE_INGOT), 32)
+                                         .input(Ingredient.of(AEItems.SINGULARITY), 64)
+                                         .input(Ingredient.of(Items.NETHERITE_INGOT), 16)
                                          .input(Ingredient.of(ModItems.USELESS_INGOT_TIER_6.get()), 1)
                                          .output(ModItems.USELESS_INGOT_TIER_7.get(), 1)
                                          .energy(51200000)
@@ -700,10 +698,10 @@ public class CraftingRecipes extends RecipeProvider {
                                          .mode(AlloyFurnaceMode.NORMAL)
                                          .save(output, UselessMod.id("advanced_alloy/ingot/useless_ingot_tier_7"));
 
-        // Tier 8 - 使用7阶无用锭作为输入材料；龙首替换为海龟壳，机器等级限定为 LV.7
+        // 八阶：使用七阶无用锭与旋风棒等材料，机器等级限定为 LV.7。
         // 能量卡 LV.7 容量上限：BASE_ENERGY_CAPACITY(100000) * 8 * 256 = 204800000
         AdvancedAlloyFurnaceRecipeBuilder.create()
-                                         .input(Ingredient.of(Items.TURTLE_HELMET), 8)
+                                         .input(Ingredient.of(Items.BREEZE_ROD), 16)
                                          .input(Ingredient.of(Items.ECHO_SHARD), 16)
                                          .input(Ingredient.of(Items.CONDUIT), 16)
                                          .input(Ingredient.of(Items.NETHERITE_INGOT), 64)
@@ -715,16 +713,14 @@ public class CraftingRecipes extends RecipeProvider {
                                          .mode(AlloyFurnaceMode.NORMAL)
                                          .save(output, UselessMod.id("advanced_alloy/ingot/useless_ingot_tier_8"));
 
-        // Tier 9 - 使用8阶无用锭作为输入材料；追加沉重核心与猪灵的头，海龟壳替换为龙首，钻石块替换为没那么神秘的方块，机器等级限定为 LV.8
+        // 九阶：使用八阶无用锭，以及末地、海洋、试炼密室和 AE2 的高阶材料。
         // 能量卡 LV.8 容量上限：BASE_ENERGY_CAPACITY(100000) * 8 * 1024 = 819200000
         AdvancedAlloyFurnaceRecipeBuilder.create()
-                                         .input(Ingredient.of(Items.DRAGON_HEAD), 8)
-                                         .input(Ingredient.of(Items.GOAT_HORN), 8)
-                                         .input(Ingredient.of(Items.RABBIT_FOOT), 8)
+                                         .input(Ingredient.of(Items.DRAGON_HEAD), 4)
+                                         .input(Ingredient.of(Items.HEART_OF_THE_SEA), 4)
                                          .input(Ingredient.of(AEBlocks.NOT_SO_MYSTERIOUS_CUBE), 16)
                                          .input(Ingredient.of(Items.NETHERITE_BLOCK), 16)
-                                         .input(Ingredient.of(Items.HEAVY_CORE), 8)
-                                         .input(Ingredient.of(Items.PIGLIN_HEAD), 8)
+                                         .input(Ingredient.of(Items.HEAVY_CORE), 2)
                                          .input(Ingredient.of(ModItems.USELESS_INGOT_TIER_8.get()), 1)
                                          .output(ModItems.USELESS_INGOT_TIER_9.get(), 1)
                                          .energy(819200000)

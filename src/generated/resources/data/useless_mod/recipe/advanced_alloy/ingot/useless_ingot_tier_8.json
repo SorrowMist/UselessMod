@@ -4,9 +4,9 @@
   "id": "useless_mod:advanced_alloy/ingot/useless_ingot_tier_8",
   "ingredients": [
     {
-      "count": 8,
+      "count": 16,
       "ingredient": {
-        "item": "minecraft:turtle_helmet"
+        "item": "minecraft:breeze_rod"
       }
     },
     {

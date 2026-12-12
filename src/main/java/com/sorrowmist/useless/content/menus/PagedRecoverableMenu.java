@@ -244,8 +244,14 @@ public class PagedRecoverableMenu extends AbstractContainerMenu {
                     && insertIntoActiveSlots(inventory, source, getPage() * SLOTS_PER_PAGE);
             if (!moved) return ItemStack.EMPTY;
         }
-        if (source.isEmpty()) slot.set(ItemStack.EMPTY); else slot.setChanged();
         if (source.getCount() == copy.getCount()) return ItemStack.EMPTY;
+        if (source.isEmpty()) {
+            slot.set(ItemStack.EMPTY);
+        } else if (index < SLOTS_PER_PAGE) {
+            slot.set(source);
+        } else {
+            slot.setChanged();
+        }
         slot.onTake(player, source);
         return copy;
     }

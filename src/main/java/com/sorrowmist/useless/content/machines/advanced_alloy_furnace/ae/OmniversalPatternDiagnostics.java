@@ -3,6 +3,8 @@ package com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae;
 import com.mojang.logging.LogUtils;
 import com.sorrowmist.useless.content.recipe.AdapterGuards;
 import com.sorrowmist.useless.content.recipe.AlloyFurnaceRecipeIdentity;import com.sorrowmist.useless.core.component.OmniversalPatternData;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
 
 import java.util.List;
@@ -31,6 +33,11 @@ public final class OmniversalPatternDiagnostics {
 
     public static boolean enabled() {
         return LOGGER.isDebugEnabled();
+    }
+
+    public static void moldMatch(BlockPos hub, String required, Map<Integer, ItemStack> slots, boolean matched) {
+        LOGGER.debug("Omniversal mold match at {}: required={}, matched={}, occupied={}, firstSlots={}",
+                hub, required, matched, slots.size(), slots.entrySet().stream().limit(16).toList());
     }
 
     public static void skip(String stage) {

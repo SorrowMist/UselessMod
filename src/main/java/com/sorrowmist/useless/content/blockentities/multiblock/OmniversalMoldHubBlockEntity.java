@@ -2,6 +2,8 @@ package com.sorrowmist.useless.content.blockentities.multiblock;
 
 import com.sorrowmist.useless.content.blockentities.PagedMenuPageMemory;
 import com.sorrowmist.useless.content.blockentities.RecoverableItemStackHandler;
+import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.CraftingTaskContext;
+import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.OmniversalPatternDiagnostics;
 import com.sorrowmist.useless.content.recipe.AlloyFurnaceRecipeCatalog;
 import com.sorrowmist.useless.content.recipe.MoldMatcher;
 import com.sorrowmist.useless.core.config.ConfigManager;
@@ -133,12 +135,17 @@ public final class OmniversalMoldHubBlockEntity extends BlockEntity implements M
     public boolean containsMolds(List<Ingredient> requirements) {
         List<Ingredient> normalized = MoldMatcher.normalizeRequirements(requirements);
         if (normalized.isEmpty()) return true;
+        ensureExternalInventory();
         refreshMoldMatchCache();
         Boolean cached = moldMatchCache.get(normalized);
         if (cached != null) return cached;
 
         boolean matched = getPreparedMolds().matches(normalized);
         moldMatchCache.put(normalized, matched);
+        if (OmniversalPatternDiagnostics.enabled()) {
+            OmniversalPatternDiagnostics.moldMatch(worldPosition, CraftingTaskContext.describeRequiredMolds(normalized),
+                    getPreparedMoldMap(), matched);
+        }
         return matched;
     }
 

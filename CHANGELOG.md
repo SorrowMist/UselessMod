@@ -5,6 +5,28 @@
 
 ## [Unreleased]
 
+## [2.5.0]
+
+### Added / 新增
+- 新增万象合金炉熵变转化：JEI 显示所需材料与操作步骤；将材料存入 ME 箱子的存储单元后，手持熵变机械臂潜行右键，可将 ME 箱子原地转化为目标方块。（by [@C-H716](https://github.com/C-H716) in [edcfc1a9](https://github.com/SorrowMist/UselessMod/commit/edcfc1a9)、[c4225ea0](https://github.com/SorrowMist/UselessMod/commit/c4225ea0)、[4f01c59f](https://github.com/SorrowMist/UselessMod/commit/4f01c59f)、[8e420659](https://github.com/SorrowMist/UselessMod/commit/8e420659)、[a24118e8](https://github.com/SorrowMist/UselessMod/commit/a24118e8)）
+  - Added Entropy Transmutation for the Omniversal Alloy Furnace. JEI shows the required items and steps; store them in an ME chest's storage cell, then sneak-right-click the chest with an Entropy Manipulator to transmute it into the target block.
+- 万象合金炉多方块新增维护仓、自动维护仓和消声仓。维护仓可通过校准小游戏恢复维护度，自动维护仓可保持满维护度；维护度会随运行和合成降低，低于阈值后加工减速，耗尽后停机。（by [@C-H716](https://github.com/C-H716) in [299497f5](https://github.com/SorrowMist/UselessMod/commit/299497f5)、[96922f29](https://github.com/SorrowMist/UselessMod/commit/96922f29)、[882fd348](https://github.com/SorrowMist/UselessMod/commit/882fd348)、[24febcb1](https://github.com/SorrowMist/UselessMod/commit/24febcb1)、[51f38377](https://github.com/SorrowMist/UselessMod/commit/51f38377)、[ee7714f0](https://github.com/SorrowMist/UselessMod/commit/ee7714f0)、[a72a830e](https://github.com/SorrowMist/UselessMod/commit/a72a830e)、[cecce7af](https://github.com/SorrowMist/UselessMod/commit/cecce7af)）
+  - Added Maintenance, Auto-Maintenance, and Muffler Hatches to the Omniversal Alloy Furnace multiblock. The Maintenance Hatch restores maintenance through a calibration minigame, while the Auto-Maintenance Hatch keeps it full. Maintenance decreases during operation and crafting, slowing processing below the threshold and stopping the furnace when depleted.
+- 消声仓会在合金炉运行时积累可由漏斗或管道抽取的灰烬；炉体界面与 Jade 会显示排烟和灰烬状态，并可配置灰烬满时停机、线圈抑制产灰及灰烬负面效果。（by [@C-H716](https://github.com/C-H716) in [0b3377f1](https://github.com/SorrowMist/UselessMod/commit/0b3377f1)、[e8b68038](https://github.com/SorrowMist/UselessMod/commit/e8b68038)、[a750e40b](https://github.com/SorrowMist/UselessMod/commit/a750e40b)、[02ffe7aa](https://github.com/SorrowMist/UselessMod/commit/02ffe7aa)、[a2aea77c](https://github.com/SorrowMist/UselessMod/commit/a2aea77c)、[9cbe4543](https://github.com/SorrowMist/UselessMod/commit/9cbe4543)、[589c7f42](https://github.com/SorrowMist/UselessMod/commit/589c7f42)、[1ca95683](https://github.com/SorrowMist/UselessMod/commit/1ca95683)、[ecbf2bfc](https://github.com/SorrowMist/UselessMod/commit/ecbf2bfc)）
+  - The Muffler Hatch accumulates ash while the furnace runs, which can be extracted by hoppers or pipes. The furnace UI and Jade show exhaust and ash status; full-ash shutdown, coil ash suppression, and ash effects are configurable.
+
+### Changed / 变更
+- 调整一至九阶无用锭配方的材料与逐阶递进关系，并为一至四阶世界交互配方增加对应的万象合金炉等级限制。（by [@C-H716](https://github.com/C-H716) in [5bcff084](https://github.com/SorrowMist/UselessMod/commit/5bcff084)、[9dbfaab7](https://github.com/SorrowMist/UselessMod/commit/9dbfaab7)）
+  - Revised the materials and tier progression for Useless Ingots I–IX, and added corresponding Omniversal Alloy Furnace tier requirements to world-interaction recipes for Tiers I–IV.
+- JEI 现在会合并显示世界交互配方中的重复材料槽位。（by [@C-H716](https://github.com/C-H716) in [a00c38d9](https://github.com/SorrowMist/UselessMod/commit/a00c38d9)）
+  - JEI now groups repeated ingredient slots in world-interaction recipes.
+- 多方块万象合金炉核心的工作台配方已移除，现改由高级合金炉配方制造。（by [@C-H716](https://github.com/C-H716) in [d91e1688](https://github.com/SorrowMist/UselessMod/commit/d91e1688)）
+  - Removed the workbench recipe for the Multiblock Omniversal Alloy Furnace Core; it is now crafted with an Advanced Alloy Furnace recipe.
+
+### Fixed / 修复
+- 修复从万象模具集散中心快速移出部分模具后，模具计数未刷新的问题。（by [@Yang120231](https://github.com/Yang120231) in [e3bb0727](https://github.com/SorrowMist/UselessMod/commit/e3bb0727)）
+  - Fixed mold counts not refreshing after quick-moving some molds out of the Omniversal Mold Hub.
+
 ## [2.4.6.12]
 
 ### Added / 新增

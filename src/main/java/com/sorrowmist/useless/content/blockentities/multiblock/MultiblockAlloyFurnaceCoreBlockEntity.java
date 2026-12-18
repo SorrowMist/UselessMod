@@ -345,12 +345,6 @@ public final class MultiblockAlloyFurnaceCoreBlockEntity extends BlockEntity imp
                 } else if (assembly.isLinkedToController(worldPosition)) {
                     assembly.linkController(null, structureGeneration);
                 }
-            } else if (part instanceof OmniversalMoldHubBlockEntity hub) {
-                if (formed && pos.equals(moldHubPos)) {
-                    hub.linkController(worldPosition, structureGeneration);
-                } else if (hub.isLinkedToController(worldPosition)) {
-                    hub.linkController(null, structureGeneration);
-                }
             } else if (part instanceof PassiveCraftingHatchBlockEntity hatch) {
                 if (formed && pos.equals(passiveHatchPos)) {
                     hatch.linkController(worldPosition, structureGeneration);
@@ -443,8 +437,7 @@ public final class MultiblockAlloyFurnaceCoreBlockEntity extends BlockEntity imp
     @Nullable
     public OmniversalMoldHubBlockEntity getLinkedMoldHub() {
         if (!formed) return null;
-        OmniversalMoldHubBlockEntity hub = getMoldHub();
-        return hub != null && hub.getController() == this ? hub : null;
+        return getMoldHub();
     }
 
     public void onAeGridChanged() {
@@ -581,11 +574,6 @@ public final class MultiblockAlloyFurnaceCoreBlockEntity extends BlockEntity imp
 
     public boolean isPatternAssemblyLinked(BlockPos pos, long generation) {
         return formed && patternAssemblyPos != null && patternAssemblyPos.equals(pos)
-                && structureGeneration == generation;
-    }
-
-    public boolean isMoldHubLinked(BlockPos pos, long generation) {
-        return formed && moldHubPos != null && moldHubPos.equals(pos)
                 && structureGeneration == generation;
     }
 

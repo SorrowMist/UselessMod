@@ -4,7 +4,6 @@ import com.sorrowmist.useless.content.blockentities.multiblock.AutoMaintenanceHa
 import com.sorrowmist.useless.content.blockentities.multiblock.MaintenanceHatchBlockEntity;
 import com.sorrowmist.useless.content.blockentities.multiblock.MePatternAssemblyBlockEntity;
 import com.sorrowmist.useless.content.blockentities.multiblock.MufflerHatchBlockEntity;
-import com.sorrowmist.useless.content.blockentities.multiblock.OmniversalMoldHubBlockEntity;
 import com.sorrowmist.useless.content.blockentities.multiblock.MultiblockAlloyFurnaceCoreBlockEntity;
 import com.sorrowmist.useless.content.blockentities.multiblock.PassiveCraftingHatchBlockEntity;
 import com.sorrowmist.useless.init.ModBlocks;
@@ -214,10 +213,6 @@ public final class OmniversalAlloyFurnaceStructure {
                 FunctionalPart.PATTERN_ASSEMBLY)) {
             mismatches.add(new Mismatch(assemblyPos, Part.CASING, level.getBlockState(assemblyPos)));
         }
-        if (moldHubPos != null && isClaimedByAnotherCore(level, corePos, moldHubPos,
-                FunctionalPart.MOLD_HUB)) {
-            mismatches.add(new Mismatch(moldHubPos, Part.CASING, level.getBlockState(moldHubPos)));
-        }
         if (passiveHatchPos != null && isClaimedByAnotherCore(level, corePos, passiveHatchPos,
                 FunctionalPart.PASSIVE_HATCH)) {
             mismatches.add(new Mismatch(passiveHatchPos, Part.CASING, level.getBlockState(passiveHatchPos)));
@@ -233,8 +228,7 @@ public final class OmniversalAlloyFurnaceStructure {
                     level.getBlockState(mufflerHatchPos)));
         }
         // 相邻核心的结构可能重叠，重叠格在两边的模板里都属于外壳层，几何上无法区分归属。
-        // 功能部件若落在这种重叠格上，就是被两台核心同时纳入结构。此时不能采用
-        // 「先成型者持有」的仲裁，否则只会让后来者失效，而持有方的结构同样依赖一个争用方块。
+        // 模具集散中心允许多个核心共同读取同一库存；其余功能部件若落入重叠格则视为结构冲突。
         List<BlockPos> functionalPartPositions = new ArrayList<>(5);
         if (assemblyPos != null) functionalPartPositions.add(assemblyPos);
         if (moldHubPos != null) functionalPartPositions.add(moldHubPos);
@@ -291,17 +285,15 @@ public final class OmniversalAlloyFurnaceStructure {
             case MUFFLER_HATCH -> actualLevel.getBlockEntity(partPos)
                     instanceof MufflerHatchBlockEntity hatch
                     && hatch.isClaimedByOtherController(corePos);
-            case MOLD_HUB -> actualLevel.getBlockEntity(partPos)
-                    instanceof OmniversalMoldHubBlockEntity hub
-                    && hub.isClaimedByOtherController(corePos);
+            // 模具集散中心的库存允许多核心读取，不参与独占归属判定。
+            case MOLD_HUB -> false;
         };
     }
 
     /**
-     * 把同时落在另一台核心结构模板外壳位上的功能部件记为错误。
+     * 把落在另一台核心结构模板外壳位上的非共享功能部件记为错误。
      *
-     * <p>这一检查是双向的：两台核心各自校验时都会发现同一个部件被对方模板覆盖，
-     * 因而同时判为结构失效，不会出现「一台可用、一台不可用」。</p>
+     * <p>模具集散中心允许多台炉体共同读取；其余部件冲突采用双向校验，避免两台核心对同一方块产生不同的结构判定。</p>
      *
      * <p>搜索范围取核心模板的最大偏移：相邻核心若与本核心结构重叠，其核心方块必然
      * 落在 x∈[-2,2]、y∈[-3,3]、z∈[-2,2] 之内。</p>
@@ -320,8 +312,10 @@ public final class OmniversalAlloyFurnaceStructure {
                     Direction otherFacing = otherState.getValue(MultiblockAlloyFurnaceCoreBlock.FACING);
                     BlockPos otherCorePos = cursor.immutable();
                     for (BlockPos partPos : partPositions) {
+                        BlockState partState = level.getBlockState(partPos);
+                        if (partState.is(ModBlocks.OMNIVERSAL_MOLD_HUB.get())) continue;
                         if (isTemplateCasing(otherCorePos, otherFacing, partPos)) {
-                            addSharedMismatch(out, partPos, level.getBlockState(partPos));
+                            addSharedMismatch(out, partPos, partState);
                         }
                     }
                 }

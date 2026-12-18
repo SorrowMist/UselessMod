@@ -36,7 +36,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 public final class OmniversalMoldHubBlockEntity extends BlockEntity implements MenuProvider {
     private final RecoverableItemStackHandler molds = new RecoverableItemStackHandler(
@@ -51,9 +50,6 @@ public final class OmniversalMoldHubBlockEntity extends BlockEntity implements M
     private MoldMatcher.PreparedMolds cachedPreparedMolds;
     private int cachedActiveSlots = -1;
     private long cachedRecipeCatalogGeneration = -1L;
-    @Nullable
-    private BlockPos controllerPos;
-    private long structureGeneration;
     private boolean unloading;
     @Nullable
     private ExternalInventoryReference inventoryReference;
@@ -204,44 +200,6 @@ public final class OmniversalMoldHubBlockEntity extends BlockEntity implements M
         setChanged();
     }
 
-    public void linkController(@Nullable BlockPos controllerPos, long generation) {
-        if (unloading || isRemoved()) return;
-        if (!Objects.equals(this.controllerPos, controllerPos) || structureGeneration != generation) {
-            this.controllerPos = controllerPos == null ? null : controllerPos.immutable();
-            this.structureGeneration = generation;
-            setChanged();
-            // 归属变化必须下发到客户端，否则客户端结构预览无法识别本仓已被相邻核心占用。
-            if (level != null) {
-                level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
-            }
-        }
-    }
-
-    /** True when this hub's persisted link belongs to the given core. */
-    public boolean isLinkedToController(BlockPos controllerPos) {
-        return Objects.equals(this.controllerPos, controllerPos);
-    }
-
-    /**
-     * 模具集散中心不可共用：只要仍归属于另一个成型核心即视为被占用。
-     * 陈旧或已失效的链接不算占用，便于旧结构破坏后由新结构重新认领。
-     */
-    public boolean isClaimedByOtherController(BlockPos controllerPos) {
-        MultiblockAlloyFurnaceCoreBlockEntity controller = getController();
-        return controller != null && !controller.getBlockPos().equals(controllerPos);
-    }
-
-    @Nullable
-    public MultiblockAlloyFurnaceCoreBlockEntity getController() {
-        if (unloading || isRemoved() || level == null || controllerPos == null
-                || !level.isLoaded(controllerPos)) return null;
-        if (level.getBlockEntity(controllerPos) instanceof MultiblockAlloyFurnaceCoreBlockEntity core
-                && core.isMoldHubLinked(worldPosition, structureGeneration)) {
-            return core;
-        }
-        return null;
-    }
-
     @Override
     public Component getDisplayName() {
         return Component.translatable("block.useless_mod.omniversal_mold_hub");
@@ -262,16 +220,12 @@ public final class OmniversalMoldHubBlockEntity extends BlockEntity implements M
         cachedPreparedMolds = null;
         cachedActiveSlots = -1;
         cachedRecipeCatalogGeneration = -1L;
-        controllerPos = tag.contains("Controller") ? BlockPos.of(tag.getLong("Controller")) : null;
-        structureGeneration = tag.getLong("StructureGeneration");
         pageMemory.load(tag);
     }
 
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
-        if (controllerPos != null) tag.putLong("Controller", controllerPos.asLong());
-        tag.putLong("StructureGeneration", structureGeneration);
         pageMemory.save(tag);
     }
 
@@ -304,7 +258,7 @@ public final class OmniversalMoldHubBlockEntity extends BlockEntity implements M
         super.setRemoved();
     }
 
-    /** 客户端结构预览需要归属信息，故方块更新与区块首包都要带上完整 NBT。 */
+    /** 客户端菜单页状态通过方块实体同步包下发。 */
     @Override
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
         CompoundTag tag = new CompoundTag();

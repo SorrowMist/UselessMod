@@ -8,7 +8,7 @@
 ## [2.5.0.1]
 
 ### Changed / 变更
-- 多台多方块万象合金炉现在可以共用同一个万象模具集散中心及其中的模具库存。
+- 多台多方块万象合金炉现在可以共用同一个万象模具集散中心及其中的模具库存。（by [@C-H716](https://github.com/C-H716) in [5f713a2f](https://github.com/SorrowMist/UselessMod/commit/5f713a2f)）
   - Multiple multiblock Omniversal Alloy Furnaces can now share one Omniversal Mold Hub and its mold inventory.
 
 ## [2.5.0]

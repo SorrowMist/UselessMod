@@ -6,6 +6,7 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
+import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 import appeng.crafting.CraftingPlan;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlanningResultRegistry;
 import cn.dancingsnow.neoecoae.api.me.pattern.ECOPatternSemantics;
@@ -15,11 +16,15 @@ import cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProviders;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ECOPlanningResult;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.PlanningStatus;
 import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecutionRequirement;
-import com.sorrowmist.useless.api.crafting.bigint.AlloyFurnaceBigIntegerBatch;
-import com.sorrowmist.useless.api.crafting.bigint.AlloyFurnaceBigIntegerTarget;
+import com.sorrowmist.useless.InventoryTestBootstrap;
+import com.sorrowmist.useless.content.blockentities.multiblock.MultiblockAlloyFurnaceCoreBlockEntity;
+import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.AlloyFurnaceBigIntegerCrafting;
+import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.AlloyFurnaceTickBudget;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.DynamicComponentPattern;
+import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.OmniversalBigIntegerTarget;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.SmartDoublingPlanner;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.SmartDoublingPlans;
+import com.sorrowmist.useless.energy.IEnergyManager;
 import net.neoforged.fml.ModList;
 import org.junit.jupiter.api.Test;
 
@@ -67,21 +72,28 @@ class NeoEcoPlanningCompatTest {
 
     @Test
     void shrinkingAdmissionRejectsBeforeCommitAndThrowingCommitIsIndeterminate() {
-        var target = mock(AlloyFurnaceBigIntegerTarget.class);
-        var ticket = mock(AlloyFurnaceBigIntegerBatch.class);
-        var pattern = mock(IPatternDetails.class);
+        InventoryTestBootstrap.initialize();
+        var core = mock(MultiblockAlloyFurnaceCoreBlockEntity.class);
+        var energy = mock(IEnergyManager.class);
+        when(core.getEnergyManager()).thenReturn(energy);
+        long unitCost = AlloyFurnaceBigIntegerCrafting.craftingPatternUnitEnergy(null);
+        when(energy.getEnergyStoredLong()).thenReturn(2 * unitCost, 4 * unitCost);
+        var target = new OmniversalBigIntegerTarget(core, "test");
+        var pattern = mock(IMolecularAssemblerSupportedPattern.class);
         var prototype = new KeyCounter[]{new KeyCounter()};
-        when(target.admit(pattern, prototype, BigInteger.TWO, null)).thenReturn(ticket);
-        when(ticket.count()).thenReturn(BigInteger.ONE);
+        try (var budget = mockStatic(AlloyFurnaceTickBudget.class, CALLS_REAL_METHODS);
+             var mods = mockStatic(ModList.class)) {
+            mods.when(ModList::get).thenReturn(mock(ModList.class));
+            budget.when(AlloyFurnaceTickBudget::scale).thenReturn(0.5D);
+            assertFalse(NeoEcoAlloyFurnaceDispatch.commitWholeBatch(target, pattern, prototype, 2L));
+            verify(core, never()).pushBigIntegerBatch(any(), any(), any(), any());
 
-        assertFalse(NeoEcoAlloyFurnaceDispatch.commitWholeBatch(target, pattern, prototype, BigInteger.TWO));
-        verify(ticket, never()).commit(any());
-
-        when(ticket.count()).thenReturn(BigInteger.TWO);
-        when(ticket.commit(same(prototype))).thenThrow(new IllegalStateException("commit failed"));
-        assertThrows(ECOIndeterminateBatchException.class,
-                () -> NeoEcoAlloyFurnaceDispatch.commitWholeBatch(target, pattern, prototype, BigInteger.TWO));
-        verify(ticket).commit(same(prototype));
+            when(core.pushBigIntegerBatch(pattern, BigInteger.TWO, prototype, null))
+                    .thenThrow(new IllegalStateException("commit failed"));
+            assertThrows(ECOIndeterminateBatchException.class,
+                    () -> NeoEcoAlloyFurnaceDispatch.commitWholeBatch(target, pattern, prototype, 2L));
+            verify(core).pushBigIntegerBatch(same(pattern), eq(BigInteger.TWO), same(prototype), isNull());
+        }
     }
 
     @Test

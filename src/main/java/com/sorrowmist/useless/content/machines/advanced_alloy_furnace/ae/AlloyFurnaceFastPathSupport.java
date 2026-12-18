@@ -8,6 +8,7 @@ import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 import com.sorrowmist.useless.api.crafting.bigint.AlloyFurnaceBigIntegerTarget;
 import com.sorrowmist.useless.content.blockentities.AdvancedAlloyFurnaceBlockEntity;
 import com.sorrowmist.useless.content.blockentities.multiblock.MePatternAssemblyBlockEntity;
+import com.sorrowmist.useless.content.blockentities.multiblock.MultiblockAlloyFurnaceCoreBlockEntity;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
@@ -44,14 +45,15 @@ public final class AlloyFurnaceFastPathSupport {
     }
 
     /** Multiblock bigint target for raw patterns without dynamic outputs, otherwise {@code null}. */
-    public static @Nullable AlloyFurnaceBigIntegerTarget exactTarget(ICraftingProvider provider,
-                                                                     CraftingTaskContext machine,
-                                                                     IPatternDetails pattern) {
+    public static @Nullable OmniversalBigIntegerTarget exactTarget(ICraftingProvider provider,
+                                                                  CraftingTaskContext machine,
+                                                                  IPatternDetails pattern) {
         var dynamic = DynamicPatternExecution.resolve(pattern);
         if (!(provider instanceof MePatternAssemblyBlockEntity assembly)
+                || !(machine instanceof MultiblockAlloyFurnaceCoreBlockEntity core)
                 || SmartDoublingPatterns.unwrap(pattern) != pattern
                 || (dynamic != null && dynamic.pattern().usesDynamicOutputs())) return null;
-        return assembly.getController() == machine ? assembly.bigIntegerTarget() : null;
+        return assembly.getController() == core ? core.bigIntegerTarget() : null;
     }
 
     public static long exactCapacity(AlloyFurnaceBigIntegerTarget target, IPatternDetails pattern,

@@ -11,7 +11,6 @@ import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.Craftin
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.DynamicPatternCpuStateManager;
 import org.jetbrains.annotations.Nullable;
 
-import java.math.BigInteger;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
@@ -35,11 +34,13 @@ record Ae2ltAlloyFurnaceFastPath(ICraftingProvider provider) implements TimeWhee
         CraftingTaskContext machine = eligibleMachine(job, pattern);
         if (machine == null || copies <= 0L) return false;
         var target = AlloyFurnaceFastPathSupport.exactTarget(provider, machine, pattern);
-        if (target != null && AlloyFurnaceFastPathSupport.exactCapacity(target, pattern, oneCopy) >= copies) {
-            var count = BigInteger.valueOf(copies);
-            var ticket = target.admit(pattern, oneCopy, count, null);
-            if (ticket == null || !count.equals(ticket.count())) return false;
-            return transfer(job.craftingJobId(), () -> ticket.commit(oneCopy));
+        if (target != null) {
+            var ticket = target.admitFastPath(pattern, oneCopy, copies);
+            if (ticket != null) {
+                return ticket.count().longValueExact() == copies
+                        && transfer(job.craftingJobId(), () -> ticket.commit(oneCopy));
+            }
+            if (AlloyFurnaceFastPathSupport.scaledCapacity(machine, pattern, oneCopy) < copies) return false;
         }
         if (copies <= 1L) return false;
         return transfer(job.craftingJobId(), () -> AlloyFurnaceFastPathSupport.pushScaled(

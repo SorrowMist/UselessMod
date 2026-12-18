@@ -7,10 +7,10 @@ import cn.dancingsnow.neoecoae.api.me.provider.ECOBatchDispatchContext;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOFastPathDispatchProvider;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOIndeterminateBatchException;
 import com.sorrowmist.useless.api.crafting.bigint.AlloyFurnaceBigIntegerBatch;
-import com.sorrowmist.useless.api.crafting.bigint.AlloyFurnaceBigIntegerTarget;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.AlloyFurnaceFastPathSupport;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.CraftingTaskContext;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.DynamicPatternCpuStateManager;
+import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.OmniversalBigIntegerTarget;
 import org.jetbrains.annotations.Nullable;
 
 import java.math.BigInteger;
@@ -29,8 +29,7 @@ record NeoEcoAlloyFurnaceDispatch(ICraftingProvider provider) implements ECOFast
             if (capacity > 0L) {
                 return new Preparation(capacity, null, false, batch -> {
                     if (liveMachine(context) != machine || provider.isBusy()) return false;
-                    BigInteger count = BigInteger.valueOf(batch.craftCount());
-                    return commitWholeBatch(target, pattern, prototype, count);
+                    return commitWholeBatch(target, pattern, prototype, batch.craftCount());
                 }, true);
             }
         }
@@ -75,10 +74,10 @@ record NeoEcoAlloyFurnaceDispatch(ICraftingProvider provider) implements ECOFast
         return transfer(() -> ticket.commit(prototype));
     }
 
-    static boolean commitWholeBatch(AlloyFurnaceBigIntegerTarget target, IPatternDetails pattern,
-            KeyCounter[] prototype, BigInteger count) {
-        var ticket = target.admit(pattern, prototype, count, null);
-        return ticket != null && count.equals(ticket.count()) && commit(ticket, prototype);
+    static boolean commitWholeBatch(OmniversalBigIntegerTarget target, IPatternDetails pattern,
+            KeyCounter[] prototype, long count) {
+        var ticket = target.admitFastPath(pattern, prototype, count);
+        return ticket != null && ticket.count().longValueExact() == count && commit(ticket, prototype);
     }
 
     private static boolean transfer(BooleanSupplier dispatch) {

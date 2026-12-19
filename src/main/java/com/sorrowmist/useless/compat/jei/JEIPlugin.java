@@ -108,7 +108,9 @@ public final class JEIPlugin implements IModPlugin {
                         registration.getTransferHelper()),
                 AdvancedAlloyFurnaceRecipeCategory.TYPE);
         registerWirelessTransferHandler(registration);
-        registerTianshuTransferHandlers(registration);
+        if (ModList.get().isLoaded("ae2lt")) {
+            OmniversalPatternJeiTransferHandler.Tianshu.register(registration);
+        }
     }
 
     @Override
@@ -304,43 +306,6 @@ public final class JEIPlugin implements IModPlugin {
 
         @Override
         public void onComplete() {
-        }
-    }
-
-    /**
-     * AE2 Lightning Tech provides separate menu classes for its Tianshu terminals. JEI resolves a
-     * recipe transfer handler by the exact menu class, so its universal handler would otherwise win
-     * and encode a normal AE2 processing pattern for this category.
-     */
-    private static void registerTianshuTransferHandlers(IRecipeTransferRegistration registration) {
-        ModList mods = ModList.get();
-        if (!mods.isLoaded("ae2lt")) return;
-        registerReflectiveTransferHandler(registration,
-                "com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu");
-        if (mods.isLoaded("ae2wtlib")) {
-            registerReflectiveTransferHandler(registration,
-                    "com.moakiee.ae2lt.menu.TianshuWirelessPatternEncodingTermMenu");
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private static void registerReflectiveTransferHandler(
-            IRecipeTransferRegistration registration, String menuClassName) {
-        try {
-            Class<?> menuClass = Class.forName(menuClassName);
-            if (!PatternEncodingTermMenu.class.isAssignableFrom(menuClass)) return;
-            var menuType = (MenuType<PatternEncodingTermMenu>) menuClass.getField("TYPE").get(null);
-            registration.addRecipeTransferHandler(
-                    new OmniversalPatternJeiTransferHandler<>(
-                            (Class<PatternEncodingTermMenu>) menuClass,
-                            menuType,
-                            registration.getTransferHelper()),
-                    AdvancedAlloyFurnaceRecipeCategory.TYPE);
-        } catch (ReflectiveOperationException | ClassCastException exception) {
-            RateLimitedLogger.warn(UselessMod.LOGGER,
-                    "Could not register the omniversal pattern transfer handler for {}.",
-                    menuClassName,
-                    exception);
         }
     }
 

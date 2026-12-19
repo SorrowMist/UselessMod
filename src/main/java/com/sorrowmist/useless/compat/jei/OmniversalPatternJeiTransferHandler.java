@@ -3,8 +3,13 @@ package com.sorrowmist.useless.compat.jei;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.GenericStack;
+import appeng.integration.modules.jei.transfer.EncodePatternTransferHandler;
 import appeng.integration.modules.jeirei.EncodingHelper;
 import appeng.menu.me.items.PatternEncodingTermMenu;
+import com.moakiee.ae2lt.integration.useless.UselessModClientTransfer;
+import com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu;
+import com.moakiee.ae2lt.menu.TianshuWirelessPatternEncodingTermMenu;
+import com.sorrowmist.useless.compat.forge1201.network.PacketDistributor;
 import com.sorrowmist.useless.content.recipe.AdapterUtils;
 import com.sorrowmist.useless.content.recipe.AdvancedAlloyFurnaceRecipe;
 import com.sorrowmist.useless.content.recipe.AlloyFurnaceRecipeCatalog;
@@ -16,12 +21,14 @@ import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.transfer.IRecipeTransferError;
 import mezz.jei.api.recipe.transfer.IRecipeTransferHandler;
 import mezz.jei.api.recipe.transfer.IRecipeTransferHandlerHelper;
+import mezz.jei.api.registration.IRecipeTransferRegistration;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
-import com.sorrowmist.useless.compat.forge1201.network.PacketDistributor;
+import net.minecraftforge.fml.ModList;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -111,6 +118,10 @@ public final class OmniversalPatternJeiTransferHandler<T extends PatternEncoding
         if (selected == null) {
             return helper.createUserErrorWithTooltip(Component.translatable("jei.useless_mod.hnn.invalid_selection"));
         }
+        var mods = ModList.get();
+        if (mods != null && mods.isLoaded("ae2lt") && Tianshu.matches(menu)) {
+            return Tianshu.transfer(menu, selected, recipeSlots, player, maxTransfer, doTransfer, helper);
+        }
         AdvancedAlloyFurnaceRecipe recipe = selected.recipe();
         List<List<GenericStack>> inputs = inputOptions(recipe);
         List<GenericStack> outputs = outputs(recipe);
@@ -135,6 +146,60 @@ public final class OmniversalPatternJeiTransferHandler<T extends PatternEncoding
         com.sorrowmist.useless.compat.eaep.ExtendedAEPlusJeiCompat.presetAlloyFurnaceSearchKey();
         EncodingHelper.encodeProcessingRecipe(menu, inputs, outputs);
         return null;
+    }
+
+    static final class Tianshu {
+        static void register(IRecipeTransferRegistration registration) {
+            var helper = registration.getTransferHelper();
+            registration.addRecipeTransferHandler(
+                    new OmniversalPatternJeiTransferHandler<>(
+                            TianshuPatternEncodingTermMenu.class, TianshuPatternEncodingTermMenu.TYPE, helper
+                    ),
+                    AdvancedAlloyFurnaceRecipeCategory.TYPE
+            );
+            if (ModList.get().isLoaded("ae2wtlib")) {
+                registration.addRecipeTransferHandler(
+                        new OmniversalPatternJeiTransferHandler<>(
+                                TianshuWirelessPatternEncodingTermMenu.class,
+                                TianshuWirelessPatternEncodingTermMenu.TYPE,
+                                helper
+                        ),
+                        AdvancedAlloyFurnaceRecipeCategory.TYPE
+                );
+            }
+        }
+
+        static boolean matches(PatternEncodingTermMenu menu) {
+            return menu instanceof TianshuPatternEncodingTermMenu;
+        }
+
+        static @Nullable IRecipeTransferError transfer(
+                PatternEncodingTermMenu menu,
+                AlloyFurnaceRecipeCatalog.Entry entry,
+                IRecipeSlotsView slots,
+                Player player,
+                boolean maxTransfer,
+                boolean doTransfer,
+                IRecipeTransferHandlerHelper helper
+        ) {
+            var terminal = (TianshuPatternEncodingTermMenu) menu;
+            var pattern = UselessModClientTransfer.prepare(terminal, entry);
+            if (pattern.isEmpty()) {
+                return helper.createUserErrorWithTooltip(Component.translatable("ae2lt.tianshu.omniversal.invalid"));
+            }
+            if (!doTransfer) {
+                var handler = new EncodePatternTransferHandler<>(
+                        TianshuPatternEncodingTermMenu.TYPE, TianshuPatternEncodingTermMenu.class, helper
+                );
+                return handler.transferRecipe(terminal, entry, slots, player, maxTransfer, false);
+            }
+
+            terminal.selectOmniversalPattern(pattern);
+            if (Screen.hasAltDown()) {
+                terminal.encodeAndUploadDirectly();
+            }
+            return null;
+        }
     }
 
     /** Records an explicit recipe-viewer selection before AE2 fills the terminal slots. */

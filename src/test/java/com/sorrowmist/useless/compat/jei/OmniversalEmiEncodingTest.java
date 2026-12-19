@@ -20,7 +20,7 @@ import com.sorrowmist.useless.content.recipe.AlloyFurnaceRecipeCatalog;
 import com.sorrowmist.useless.content.recipe.AlloyFurnaceRecipeFingerprint;
 import com.sorrowmist.useless.content.recipe.AlloyFurnaceRecipeIdentity;
 import com.sorrowmist.useless.core.config.ConfigManager;
-import com.sorrowmist.useless.mixin.ae2lt.TianshuPatternEncodingTermMenuMixin;
+import com.moakiee.ae2lt.integration.useless.UselessModCompat;
 import com.sorrowmist.useless.mixin.emi.EmiEncodePatternHandlerMixin;
 import dev.emi.emi.api.recipe.EmiRecipe;
 import dev.emi.emi.api.recipe.handler.EmiCraftContext;
@@ -41,10 +41,8 @@ import net.minecraftforge.fml.ModList;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -136,19 +134,20 @@ class OmniversalEmiEncodingTest {
         var method = code.methods.stream().filter(candidate -> candidate.name.equals("encodeOmniversalPatternServer")
                 && candidate.desc.equals("(Z)V")).findFirst().orElseThrow();
         boolean recordedPattern = false;
-        int ackWrites = 0;
+        boolean acknowledged = false;
         for (var instruction : method.instructions) {
-            if (instruction instanceof MethodInsnNode call && call.owner.equals(owner)
-                    && call.name.equals("rememberAutoUploadPattern")) {
-                recordedPattern = true;
-            }
-            if (instruction instanceof FieldInsnNode field && field.getOpcode() == Opcodes.PUTFIELD
-                    && field.owner.equals(owner) && field.name.equals("triggeredUploadAck") && field.desc.equals("I")) {
-                assertTrue(recordedPattern);
-                ackWrites++;
+            if (instruction instanceof MethodInsnNode call && call.owner.equals(owner)) {
+                if (call.name.equals("rememberAutoUploadPattern")) {
+                    recordedPattern = true;
+                }
+                if (call.name.equals("acknowledgeOmniversalEncoding")) {
+                    assertTrue(recordedPattern);
+                    assertFalse(acknowledged);
+                    acknowledged = true;
+                }
             }
         }
-        assertEquals(1, ackWrites);
+        assertTrue(acknowledged);
     }
 
     @Test void successfulNativeOmniversalUploadDoesNotAcknowledgeAResultForProviderSelection() throws Exception {
@@ -158,8 +157,8 @@ class OmniversalEmiEncodingTest {
             menu.uploadState = 1;
             return null;
         }).when(menu).uploadEncodedPattern();
-        try (var config = mockStatic(ConfigManager.class)) {
-            config.when(ConfigManager::isOmniversalPatternAutoUploadEnabled).thenReturn(true);
+        try (var config = mockStatic(UselessModCompat.class)) {
+            config.when(UselessModCompat::autoUploadEnabled).thenReturn(true);
             invokeNativeAutoUpload(menu, 11);
             verify(menu).uploadEncodedPattern();
             assertEquals(10, menu.triggeredUploadAck);
@@ -172,12 +171,12 @@ class OmniversalEmiEncodingTest {
             menu.uploadState = 3;
             return null;
         }).when(menu).uploadEncodedPattern();
-        try (var config = mockStatic(ConfigManager.class)) {
+        try (var config = mockStatic(UselessModCompat.class)) {
             invokeNativeAutoUpload(menu, 11);
             verify(menu, never()).uploadEncodedPattern();
             assertEquals(11, menu.triggeredUploadAck);
 
-            config.when(ConfigManager::isOmniversalPatternAutoUploadEnabled).thenReturn(true);
+            config.when(UselessModCompat::autoUploadEnabled).thenReturn(true);
             invokeNativeAutoUpload(menu, 12);
             verify(menu).uploadEncodedPattern();
             assertEquals(12, menu.triggeredUploadAck);
@@ -185,10 +184,10 @@ class OmniversalEmiEncodingTest {
     }
 
     private static void invokeNativeAutoUpload(TianshuPatternEncodingTermMenu menu, int ack) throws Exception {
-        var method = TianshuPatternEncodingTermMenuMixin.class.getDeclaredMethod(
-                "uselessMod$uploadBeforeAcknowledging", TianshuPatternEncodingTermMenu.class, int.class);
+        menu.triggeredUploadAck = ack - 1;
+        var method = TianshuPatternEncodingTermMenu.class.getDeclaredMethod("acknowledgeOmniversalEncoding");
         method.setAccessible(true);
-        method.invoke(new TianshuPatternEncodingTermMenuMixin(), menu, ack);
+        method.invoke(menu);
     }
 
     private static void assertDedicatedPage(boolean altDown) throws Exception {

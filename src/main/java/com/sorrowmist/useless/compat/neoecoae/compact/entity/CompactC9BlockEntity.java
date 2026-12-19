@@ -94,10 +94,6 @@ public class CompactC9BlockEntity extends ECOComputationSystemBlockEntity
     }
 
     // ------------------------------------------------------------- 成形生命周期
-    //
-    // ECO 的主机基类在构造函数里把 calculator 硬编码成多方块计算器（字段 final，换不掉），
-    // 所以紧凑方块不依赖计算器，而是自己接管成形：onReady 之后建出只含自己的集群，
-    // 并掐掉 updateMultiBlock / rebuildMultiblock，否则邻居一变 ECO 的计算器就会拆掉集群。
 
     @Override
     public void onReady() {

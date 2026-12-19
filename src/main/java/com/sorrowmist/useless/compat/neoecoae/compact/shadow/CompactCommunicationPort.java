@@ -9,7 +9,6 @@ import cn.dancingsnow.neoecoae.platform.sync.NEManagedBlockEntity;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.factory.BlockUIMenuType.BlockUIHolder;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib.syncdata.rpc.RPCSender;
-import com.sorrowmist.useless.compat.neoecoae.compact.CompactMachineClassMap;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -34,10 +33,6 @@ public final class CompactCommunicationPort<C extends NECluster<C>> {
         this.host = host;
         this.calculator = calculator;
         this.link = new ShadowNodeLink(host);
-    }
-
-    public static void registerGridLookup() {
-        CompactMachineClassMap.register(Port.class, ECOMachineInterfaceBlockEntity.class);
     }
 
     public void attach(C cluster, ServerLevel level) {

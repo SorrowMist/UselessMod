@@ -8,7 +8,33 @@ version = mod_version
 group = mod_group_id
 base { archivesName = mod_id }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+def neoEcoVersion = '20.5.12'
+def lightningVersion = '2.2.0-alpha'
+def thunderboltVersion = '2.1.0-alpha'
+
 repositories {
+    def integration = { String module, String repo, String tag, String property, String localPath ->
+        def override = providers.gradleProperty(property)
+        def jar = file(override.getOrElse(localPath))
+        if (override.isPresent() && !jar.isFile()) {
+            throw new GradleException("Missing " + property + " file: " + jar)
+        }
+        ivy {
+            name = "Forge-${module}"
+            url = jar.isFile() ? jar.parentFile.toURI() : uri("https://github.com/${repo}/releases/download/${tag}")
+            patternLayout { artifact(jar.isFile() ? jar.name : '[artifact]-[revision].[ext]') }
+            metadataSources { artifact() }
+            content { includeModule 'forge.integration', module }
+        }
+    }
+    integration('neoecoae', 'DancingSnow0517/NeoECOAEExtension', neoEcoVersion,
+            'neoEcoCompileJar', "../NeoECOAEExtension-1.20.1/build/libs/neoecoae-${neoEcoVersion}.jar")
+    integration('ae2lt-forge-1.20.1', 'AE2-Lightning-Tech-Reborn/AE2-Lightning-Tech-Reborn',
+            "1.20.1-${lightningVersion}", 'ae2ltCompileJar',
+            "../AE2-Lightning-Tech-Reborn-1.20.1/build/libs/ae2lt-forge-1.20.1-${lightningVersion}.jar")
+    integration('thunderbolt-forge-1.20.1', 'AE2-Lightning-Tech-Reborn/Thunderbolt-Core-Reborn',
+            "1.20.1-${thunderboltVersion}", 'thunderboltCompileJar',
+            "../NeoECOAEExtension-1.20.1/libs/pinned/thunderbolt-forge-1.20.1-${thunderboltVersion}.jar")
     mavenCentral()
     exclusiveContent {
         forRepository { maven { url = 'https://maven.covers1624.net/' } }
@@ -61,7 +87,7 @@ dependencies {
     modCompileOnly 'maven.modrinth:rqFWfVlz:tT3CLYvK' // apotheosis-1.20.1-7.4.8
     modCompileOnly 'maven.modrinth:IiATswDj:9n9p68Qq' // applied-mekanistics-1.4.3
     modCompileOnly 'maven.modrinth:XxWD5pD3:jYgSnxye' // appliedenergistics2-forge-15.4.11
-    modCompileOnly 'maven.modrinth:udZtKfzP:HhvCyNDd' // NeoECOAE 20.5.10 (Forge 1.20.1)
+    modCompileOnly "forge.integration:neoecoae:${neoEcoVersion}"
     modCompileOnly 'maven.modrinth:xr109llC:HNyEHPOp' // ExtendedAE-Plus 1.6.3 (Forge 1.20.1)
     modCompileOnly 'maven.modrinth:B1CBVXHX:YSOP0G6O' // ldlib-forge-1.20.1-1.0.52.a
     modCompileOnly 'curse.maven:applied-flux-965012:6755986' // appliedflux-1.20-1.3.2-forge
@@ -126,7 +152,8 @@ dependencies {
     modCompileOnly 'maven.modrinth:IJI3QuK8:xpgyRm6m' // Ars Energistique 1.2.0
     modCompileOnly 'maven.modrinth:tca1XWFk:QH8D7GGN' // Applied Pneumatics 1.0.8
     modCompileOnly 'maven.modrinth:uJ9afomy:VGhHOKsP' // AE2 Crystal Science 1.2.0 (Forge 1.20.1)
-    modCompileOnly 'maven.modrinth:ArHeh5Fz:vj0850og' // AE2 Lightning Tech 2.1.3 (Forge 1.20.1)
+    modCompileOnly "forge.integration:ae2lt-forge-1.20.1:${lightningVersion}"
+    modCompileOnly "forge.integration:thunderbolt-forge-1.20.1:${thunderboltVersion}"
     modCompileOnly 'maven.modrinth:gBGdVBJy:9NT9IkSs' // Crabber's Delight 1.2.3 (Forge 1.20.1)
     modCompileOnly 'maven.modrinth:jH6iiqkd:mywVOObd' // Productive Bees 12.6.0
     modCompileOnly 'maven.modrinth:idkvShUy:5A5jbWkI' // Extreme Reactors 2.0.84
@@ -143,17 +170,15 @@ dependencies {
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testImplementation 'org.mockito:mockito-core:5.15.2'
-    // Native Tianshu menu signatures reference its mandatory Thunderbolt API.
-    testRuntimeOnly('maven.modrinth:M5jhzZXH:9r0C4yq7') { transitive = false } // Thunderbolt Core 2.0.4
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testRuntimeOnly 'org.slf4j:slf4j-api:2.0.9'
 }
 mixin {
     add sourceSets.main, "${mod_id}.refmap.json"
-    ["${mod_id}.mixins.json", "${mod_id}.create.mixins.json", "${mod_id}.mekanism.mixins.json", "${mod_id}.jade.mixins.json", "${mod_id}.thermal.mixins.json", "${mod_id}.compact.mixins.json"].each { config it }
+    ["${mod_id}.mixins.json", "${mod_id}.create.mixins.json", "${mod_id}.mekanism.mixins.json", "${mod_id}.jade.mixins.json", "${mod_id}.thermal.mixins.json"].each { config it }
 }
 tasks.named('jar') {
-    manifest.attributes('MixinConfigs': ["${mod_id}.mixins.json", "${mod_id}.create.mixins.json", "${mod_id}.mekanism.mixins.json", "${mod_id}.jade.mixins.json", "${mod_id}.thermal.mixins.json", "${mod_id}.compact.mixins.json"].join(','))
+    manifest.attributes('MixinConfigs': ["${mod_id}.mixins.json", "${mod_id}.create.mixins.json", "${mod_id}.mekanism.mixins.json", "${mod_id}.jade.mixins.json", "${mod_id}.thermal.mixins.json"].join(','))
 }
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'

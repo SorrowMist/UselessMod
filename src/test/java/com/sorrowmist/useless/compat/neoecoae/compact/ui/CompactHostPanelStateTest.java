@@ -1,5 +1,6 @@
 package com.sorrowmist.useless.compat.neoecoae.compact.ui;
 
+import com.sorrowmist.useless.compat.neoecoae.compact.entity.CompactF9BlockEntity;
 import cn.dancingsnow.neoecoae.api.me.network.CraftingCapabilitySnapshot;
 import cn.dancingsnow.neoecoae.gui.computation.ComputationControllerPanelState;
 import cn.dancingsnow.neoecoae.gui.crafting.CraftingControllerPanelState;
@@ -58,23 +59,22 @@ class CompactHostPanelStateTest {
     }
 
     @Test
-    void dryF9ProjectsOrdinaryCapacityWithoutChangingTheNativeVirtualTopology() {
+    void dryF9ProjectsOrdinaryCapacityWithoutChangingTheNativeVirtualTopology() throws Exception {
         var coolant = new CraftingCapabilitySnapshot.CoolantState(true, 0, 128_000, 0);
         var virtual = CraftingCapabilitySnapshot.calculate(new CraftingCapabilitySnapshot.Input(
                 88, 80, 0, 8, CraftingCapabilitySnapshot.F9_OVERCLOCKED_BATCH_PER_FX, 176, 12,
                 true, true, 1, true, coolant));
 
-        var finite = CompactHostPanelState.withoutVirtualCapacity(virtual);
-
+        var host = org.mockito.Mockito.mock(CompactF9BlockEntity.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        var displayMode = CompactF9BlockEntity.class.getDeclaredMethod(
+                "isCraftingPanelVirtualMode", CraftingCapabilitySnapshot.class
+        );
+        displayMode.setAccessible(true);
+        org.mockito.Mockito.doReturn(false).when(host).hasBufferedVirtualCraftingCoolant();
         assertTrue(virtual.virtualMode());
         assertTrue(virtual.totalBatchCapacity().unlimited());
-        assertTrue(finite.virtualEligible());
-        assertFalse(finite.virtualMode());
-        assertFalse(finite.totalBatchCapacity().unlimited());
-        assertEquals(88L * 64 * CraftingCapabilitySnapshot.F9_OVERCLOCKED_BATCH_PER_FX,
-                finite.totalBatchCapacity().finiteValue());
-        assertEquals(virtual.ftParallelCapacity(), finite.ftParallelCapacity());
-        assertEquals(12, finite.runningBatchCount());
-        assertSame(coolant, finite.coolantState());
+        assertFalse((boolean) displayMode.invoke(host, virtual));
+        org.mockito.Mockito.doReturn(true).when(host).hasBufferedVirtualCraftingCoolant();
+        assertTrue((boolean) displayMode.invoke(host, virtual));
     }
 }

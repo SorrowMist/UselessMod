@@ -4,9 +4,7 @@ import appeng.capabilities.Capabilities;
 import appeng.api.networking.IInWorldGridNodeHost;
 import appeng.block.AEBaseEntityBlock;
 import appeng.blockentity.AEBaseBlockEntity;
-import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingPatternBusBlockEntity;
-import cn.dancingsnow.neoecoae.multiblock.calculator.NEClusterCalculator;
-import cn.dancingsnow.neoecoae.multiblock.cluster.NECluster;
+import cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity;
 import com.sorrowmist.useless.UselessMod;
 import com.sorrowmist.useless.compat.neoecoae.compact.block.CompactBlockItem;
 import com.sorrowmist.useless.compat.neoecoae.compact.block.CompactC9Block;
@@ -22,7 +20,6 @@ import com.sorrowmist.useless.compat.neoecoae.compact.entity.CompactL9BlockEntit
 import com.sorrowmist.useless.compat.neoecoae.compact.exposed.ExposedPatternBusBlockEntity;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowComputationDriveBlockEntity;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowComputationHostBlockEntity;
-import com.sorrowmist.useless.compat.neoecoae.compact.shadow.CompactCommunicationPort;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowComputationParallelCoreBlockEntity;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowCraftingHostBlockEntity;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowCraftingParallelCoreBlockEntity;
@@ -33,7 +30,6 @@ import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowPatternBusBlo
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowThreadingCoreBlockEntity;
 import com.sorrowmist.useless.init.ModCreativeTabs;
 import com.sorrowmist.useless.compat.neoecoae.compact.menu.CompactInterfaceAccessMenu;
-import cn.dancingsnow.neoecoae.blocks.entity.ECOMachineInterfaceBlockEntity;
 import com.sorrowmist.useless.compat.neoecoae.compact.entity.CompactCraftingInterfaceBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -210,12 +206,6 @@ public final class NeoEcoCompactRegistry {
     // ---------------------------------------------------------------- 生命周期
 
     public static void init(IEventBus modEventBus) {
-        // Forge ECO already finds host subclasses through NEMachineLookup. Its pattern mapping
-        // still directly queries the native bus class, so only virtual interface/bus owners need aliases.
-        CompactMachineClassMap.register(ExposedPatternBusBlockEntity.class, ECOCraftingPatternBusBlockEntity.class);
-        CompactMachineClassMap.register(CompactCraftingInterfaceBlockEntity.class, ECOMachineInterfaceBlockEntity.class);
-        CompactCommunicationPort.registerGridLookup();
-
         BLOCKS.register(modEventBus);
         ITEMS.register(modEventBus);
         BLOCK_ENTITY_TYPES.register(modEventBus);
@@ -247,9 +237,9 @@ public final class NeoEcoCompactRegistry {
         event.enqueueWork(() -> {
             // The compact host owns a single-block fleet. Registering these factories before
             // world loading prevents ECO's delayed normal structure scan from tearing it down.
-            registerCalculatorFactory(COMPACT_C9_BE.get(), CompactComputationClusterCalculator::new);
-            registerCalculatorFactory(COMPACT_F9_BE.get(), CompactCraftingClusterCalculator::new);
-            registerCalculatorFactory(COMPACT_L9_BE.get(), CompactStorageClusterCalculator::new);
+            NEBlockEntity.registerCalculatorFactory(COMPACT_C9_BE.get(), CompactComputationClusterCalculator::new);
+            NEBlockEntity.registerCalculatorFactory(COMPACT_F9_BE.get(), CompactCraftingClusterCalculator::new);
+            NEBlockEntity.registerCalculatorFactory(COMPACT_L9_BE.get(), CompactStorageClusterCalculator::new);
             wire(COMPACT_C9.get(), COMPACT_C9_BE.get(), CompactC9BlockEntity.class, COMPACT_C9_ITEM.get());
             wire(COMPACT_F9.get(), COMPACT_F9_BE.get(), CompactF9BlockEntity.class, COMPACT_F9_ITEM.get());
             wire(COMPACT_L9.get(), COMPACT_L9_BE.get(), CompactL9BlockEntity.class, COMPACT_L9_ITEM.get());
@@ -273,24 +263,6 @@ public final class NeoEcoCompactRegistry {
                 }
         );
         AEBaseBlockEntity.registerBlockEntityItem(type, item);
-    }
-
-    /**
-     * ECO 21.2.2 exposes calculator factories, while 21.2.0 does not. Keep the compact addon
-     * binary-compatible with the declared minimum and use the newer single-block hook when it
-     * is present at runtime.
-     */
-    private static <C extends NECluster<C>> void registerCalculatorFactory(
-            BlockEntityType<?> type, NEClusterCalculator.Factory<C> factory) {
-        try {
-            Class<?> owner = Class.forName("cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity");
-            Class<?> factoryType = Class.forName(
-                    "cn.dancingsnow.neoecoae.multiblock.calculator.NEClusterCalculator$Factory");
-            owner.getMethod("registerCalculatorFactory", BlockEntityType.class, factoryType)
-                    .invoke(null, type, factory);
-        } catch (ReflectiveOperationException ignored) {
-            // Older ECO keeps the compact host's manual lifecycle path as the fallback.
-        }
     }
 
     // ------------------------------------------------------------------ 便利

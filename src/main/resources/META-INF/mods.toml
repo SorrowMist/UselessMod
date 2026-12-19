@@ -17,7 +17,7 @@ side="BOTH"
 [[dependencies.useless_mod]]
 modId="neoecoae"
 mandatory=false
-versionRange="[20.5.10,)"
+versionRange="[20.5.12,)"
 ordering="AFTER"
 side="BOTH"
 
@@ -563,9 +563,16 @@ ordering="AFTER"
 side="BOTH"
 
 [[dependencies.useless_mod]]
+modId="thunderbolt"
+mandatory=false
+versionRange="[2.1.0-alpha,)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.useless_mod]]
 modId="ae2lt"
 mandatory=false
-versionRange="[2.1.3,)"
+versionRange="[2.2.0-alpha,)"
 ordering="AFTER"
 side="BOTH"
 

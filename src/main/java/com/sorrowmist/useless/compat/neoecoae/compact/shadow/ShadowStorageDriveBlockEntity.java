@@ -46,6 +46,16 @@ public final class ShadowStorageDriveBlockEntity extends ECODriveBlockEntity {
     }
 
     @Override
+    public ItemStack getBuiltInCellForDisplay() {
+        return displayedCell;
+    }
+
+    @Override
+    protected boolean hasBuiltInEmptyCell() {
+        return true;
+    }
+
+    @Override
     public @Nullable IECOStorageCell getCellInventory() {
         return null;
     }

@@ -24,8 +24,8 @@ import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingWorkerBlockEnti
 import cn.dancingsnow.neoecoae.gui.crafting.CraftingControllerPanelState;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NECraftingCluster;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NECraftingNetworkCluster;
-import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.factory.BlockUIMenuType.BlockUIHolder;
-import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.ui.ModularUI;
+import cn.dancingsnow.neoecoae.api.CraftingPatternMenuHost;
+import net.minecraft.network.chat.Component;
 import com.sorrowmist.useless.compat.neoecoae.compact.NeoEcoCompactRegistry;
 import com.sorrowmist.useless.compat.neoecoae.compact.block.CompactTicker;
 import com.sorrowmist.useless.compat.neoecoae.compact.calculator.CompactHost;
@@ -53,8 +53,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntityType;
-import com.lowdragmc.lowdraglib.syncdata.annotation.RPCMethod;
-import com.lowdragmc.lowdraglib.syncdata.rpc.RPCSender;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.fluids.capability.IFluidHandler;
 import org.jetbrains.annotations.Nullable;
@@ -88,7 +86,7 @@ import java.util.Set;
  * {@link ExternalInventoryStore} 里那份 UUID 键控的外置存档中（见 {@link #PATTERN_BUS_KEY}）。</p>
  */
 public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
-        implements CompactHost<NECraftingCluster>, CompactTicker, ECOJobAwareCraftingProvider,
+        implements CraftingPatternMenuHost, CompactHost<NECraftingCluster>, CompactTicker, ECOJobAwareCraftingProvider,
         ECOFastPathDispatchProvider, ECOParallelCraftingProvider {
 
 
@@ -130,8 +128,6 @@ public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
     @Nullable
     private NECraftingNetworkCluster compactNetworkCluster;
     private long lastCompactTick = Long.MIN_VALUE;
-    private CraftingCapabilitySnapshot rawVirtualSnapshot;
-    private CraftingCapabilitySnapshot finitePanelSnapshot;
 
     /** 对外代表 176 条影子总线的聚合总线；它的节点同样靠宿主节点显式接上网格。 */
     @Nullable
@@ -177,10 +173,6 @@ public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
     }
 
     // ------------------------------------------------------------- 成形生命周期
-    //
-    // ECO 的主机基类在构造函数里把 calculator 硬编码成多方块计算器（字段 final，换不掉），
-    // 所以紧凑方块不依赖计算器，而是自己接管成形：onReady 之后建出只含自己的集群，
-    // 并掐掉 updateMultiBlock / rebuildMultiblock，否则邻居一变 ECO 的计算器就会拆掉集群。
 
     @Override
     public void onReady() {
@@ -706,16 +698,8 @@ public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
     }
 
     @Override
-    public CraftingCapabilitySnapshot getCapabilitySnapshot() {
-        var raw = super.getCapabilitySnapshot();
-        // Forge ECO has no virtual-display hook. Leave its worker-mode predicate intact so a
-        // queued virtual batch waits for coolant, but advertise the finite panel capacity meanwhile.
-        if (!raw.virtualMode() || hasBufferedVirtualCraftingCoolant()) return raw;
-        if (raw != rawVirtualSnapshot) {
-            rawVirtualSnapshot = raw;
-            finitePanelSnapshot = CompactHostPanelState.withoutVirtualCapacity(raw);
-        }
-        return finitePanelSnapshot;
+    protected boolean isCraftingPanelVirtualMode(CraftingCapabilitySnapshot snapshot) {
+        return super.isCraftingPanelVirtualMode(snapshot) && hasBufferedVirtualCraftingCoolant();
     }
 
     @Override
@@ -820,14 +804,25 @@ public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
         return craftingInterface;
     }
 
-    public @Nullable ModularUI createCommunicationPortUI(BlockUIHolder holder) {
-        if (!holder.player.level().isClientSide && exposedBus == null) return null;
-        return compactCraftingInterface().createUI(holder);
+    @Override
+    public @Nullable CompactCraftingInterfaceBlockEntity getCraftingPatternMenuInterface() {
+        if (isRemoved() || level == null || !level.isClientSide && exposedBus == null) {
+            return null;
+        }
+        return compactCraftingInterface();
     }
 
-    @RPCMethod
-    public void openPatternPreview(RPCSender sender, CompoundTag payload) {
-        if (craftingInterface != null) craftingInterface.openPatternPreview(sender, payload);
+    @Override
+    public @Nullable Object getCraftingPatternMenuLayoutKey() {
+        return exposedBus;
+    }
+
+    @Override
+    protected Component getVirtualCraftingBlockedNotice() {
+        if (getCapabilitySnapshot().virtualMode() && !hasBufferedVirtualCraftingCoolant()) {
+            return Component.translatable("gui.neoecoae.crafting.virtual_blocked.coolant");
+        }
+        return super.getVirtualCraftingBlockedNotice();
     }
 
     @Override

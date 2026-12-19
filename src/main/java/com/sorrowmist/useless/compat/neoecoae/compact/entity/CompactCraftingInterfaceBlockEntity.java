@@ -32,12 +32,6 @@ public final class CompactCraftingInterfaceBlockEntity extends ECOMachineInterfa
     }
 
     @Override
-    public void rpcToServer(String methodName, Object... args) {
-        // The checked world position contains the F9. Its RPC bridge forwards the native handshake here.
-        owner.rpcToServer(methodName, args);
-    }
-
-    @Override
     public void onReady() {}
 
     @Override

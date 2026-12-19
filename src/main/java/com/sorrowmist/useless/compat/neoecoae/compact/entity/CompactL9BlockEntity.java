@@ -1,14 +1,11 @@
 package com.sorrowmist.useless.compat.neoecoae.compact.entity;
 
-import com.sorrowmist.useless.utils.RateLimitedLogger;
-
 import appeng.api.networking.IGridNode;
 import appeng.api.orientation.BlockOrientation;
 import appeng.api.networking.ticking.IGridTickable;
 import appeng.api.networking.ticking.TickRateModulation;
 import appeng.api.networking.ticking.TickingRequest;
 import appeng.api.storage.IStorageProvider;
-import appeng.util.inv.AppEngInternalInventory;
 import cn.dancingsnow.neoecoae.api.ECOTier;
 import cn.dancingsnow.neoecoae.blocks.entity.NEBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.storage.ECODriveBlockEntity;
@@ -36,54 +33,28 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
-import java.lang.reflect.Field;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-/**
- * 无用型紧凑 L9：自带锁定组件和显示驱动器的 ECO 无限存储主机。
- *
- * <p>自己不实现任何存储逻辑：容量、编解码、注入抽取全部来自 ECO 的
- * {@code ECOInfiniteStorageEngine} / {@code ECOInfiniteStorage}。</p>
- *
- * <p><b>成形方式</b>：ECO 的主机基类在构造函数里把 {@code calculator} 硬编码成了多方块计算器
- * （字段 final，无法替换），所以这里不依赖计算器，而是自己接管成形生命周期：
- * {@link #onReady()} 之后由 {@link #formCompactStructure()} 装配宿主与内置成员；
- * 同时停用 {@code updateMultiBlock} / {@code rebuildMultiBlock}，
- * 否则邻居变化时 ECO 的多方块计算器会判定结构不合法并拆除集群。</p>
- */
+/** Built-in cells are display-only. The native ECO controller owns the storage domain. */
 public class CompactL9BlockEntity extends ECOStorageSystemBlockEntity
         implements CompactHost<NEStorageCluster>, CompactTicker, IGridTickable {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(CompactL9BlockEntity.class);
-
-    /** 与 ECO 控制器掉落物里使用的同一个 NBT 键。 */
-    private static final String DOMAIN_TAG = "neoecoae_infinite_controller_domain";
-    private static final String MODE_TAG = "neoecoae_infinite_controller_mode";
-    /** ECO 的 INFINITE_COMPONENT_REQUIRED。 */
-    private static final int INFINITE_COMPONENTS = 64;
     private static final int DRIVE_COLUMNS = 11;
     private static final int DRIVE_ROWS = 3;
-    // Forge ECO 20.5.10 has no protected built-in component hook. Its native state machine
-    // and the component slot share this inventory; keep it rather than simulating another copy.
-    private static final Field COMPONENTS = componentField();
-    /** 自愈检查周期（tick）。 */
-    private static final int MAINTAIN_INTERVAL = 20;
     /** 等待网格就绪的最大重试次数。 */
     private static final int ANNOUNCE_MAX_ATTEMPTS = 100;
 
     private boolean pendingStorageAnnounce = true;
     private int storageAnnounceAttempts;
-    private int maintainTicker;
     private long lastCompactTick = Long.MIN_VALUE;
 
     private final CompactCommunicationPort<NEStorageCluster> communicationPort =
             new CompactCommunicationPort<>(this, NEStorageClusterCalculator::new);
+
     public CompactL9BlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState blockState) {
         super(type, pos, blockState, ECOTier.L9);
         // 双保险：世界 ticker 与 AE2 网格 ticker 都会驱动本机逻辑（同一 tick 去重）。
@@ -176,10 +147,6 @@ public class CompactL9BlockEntity extends ECOStorageSystemBlockEntity
         if (pendingStorageAnnounce && storageAnnounceAttempts++ < ANNOUNCE_MAX_ATTEMPTS) {
             pendingStorageAnnounce = !requestStorageUpdate();
         }
-        if (++maintainTicker >= MAINTAIN_INTERVAL) {
-            maintainTicker = 0;
-            maintainInfiniteStorage(serverLevel);
-        }
     }
 
     @Override
@@ -188,7 +155,6 @@ public class CompactL9BlockEntity extends ECOStorageSystemBlockEntity
         // 换了网格就要重新挂存储，并重新确认无限模式。
         pendingStorageAnnounce = true;
         storageAnnounceAttempts = 0;
-        maintainInfiniteStorage(getLevel() instanceof ServerLevel serverLevel ? serverLevel : null);
     }
 
     private boolean requestStorageUpdate() {
@@ -201,27 +167,10 @@ public class CompactL9BlockEntity extends ECOStorageSystemBlockEntity
         return true;
     }
 
-    /**
-     * 自愈：只要方块中仍保留内建的 64 个无限组件（取出通道已由 {@link #canExtractInfiniteComponents()} 封禁），
-     * 这台方块就<b>定义上</b>是无限存储主机；ECO 的状态机若被外部因素推离
-     * {@code formed_infinite}，这里把它拉回来。
-     */
-    private void maintainInfiniteStorage(ServerLevel level) {
-        if (level == null || isInfiniteMode()) {
-            return;
-        }
-        primeInfiniteComponents();
-        restoreOrCreateInfiniteDomain(level);
-        requestStorageUpdate();
+    @Override
+    protected int getBuiltInInfiniteComponentCount() {
+        return INFINITE_COMPONENT_REQUIRED;
     }
-
-    /**
-     * 内建的 64 个无限组件不允许被玩家取出。
-     *
-     * <p>否则「取出 64 个 → 下一 tick 自动补满」将构成无限复制；
-     * 且紧凑 L9 的设计定位是「始终处于无限存储」，不应支持退回普通模式。</p>
-     */
-
 
     @Override
     public boolean canExtractInfiniteComponents() {
@@ -267,10 +216,8 @@ public class CompactL9BlockEntity extends ECOStorageSystemBlockEntity
 
     @Override
     public void installCompactComponents(NEStorageCluster cluster, ServerLevel level) {
-        primeInfiniteComponents();
         installBuiltInDrives(cluster);
         communicationPort.attach(cluster, level);
-        restoreOrCreateInfiniteDomain(level);
     }
 
     private void installBuiltInDrives(NEStorageCluster cluster) {
@@ -285,54 +232,8 @@ public class CompactL9BlockEntity extends ECOStorageSystemBlockEntity
         }
     }
 
-    private void primeInfiniteComponents() {
-        try {
-            var inventory = (AppEngInternalInventory) COMPONENTS.get(this);
-            ItemStack current = inventory.getStackInSlot(0);
-            if (!current.isEmpty()) return; // Retain the slot from existing Forge worlds.
-            ItemStack stack = NeoEcoCompactRegistry.neoEcoStack("eco_infinite_cell_component");
-            stack.setCount(INFINITE_COMPONENTS);
-            inventory.setItemDirect(0, stack);
-        } catch (IllegalAccessException failure) {
-            throw new IllegalStateException("ECO infinite component inventory is inaccessible", failure);
-        }
-    }
-
-    private static Field componentField() {
-        try {
-            Field field = ECOStorageSystemBlockEntity.class.getDeclaredField("infiniteComponentInventory");
-            field.setAccessible(true);
-            return field;
-        } catch (ReflectiveOperationException failure) {
-            throw new ExceptionInInitializerError(failure);
-        }
-    }
-
-    /**
-     * Existing controller identities retain their native recovery rules. A new block
-     * gets a fresh domain, created durably before the controller enters infinite mode.
-     * Coordinates are not an identity: replacing a block must not reopen an old domain.
-     */
-    private void restoreOrCreateInfiniteDomain(ServerLevel level) {
-        if (isInfiniteMode()) return;
-        ItemStack carrier = new ItemStack(NeoEcoCompactRegistry.COMPACT_L9_ITEM.get());
-        applyInfiniteDomainToControllerDrop(carrier);
-        CompoundTag tag = carrier.getOrCreateTag();
-        if (!tag.hasUUID(DOMAIN_TAG)) {
-            UUID domainId = UUID.randomUUID();
-            if (!CompactInfiniteStorageDomains.create(level, domainId)) {
-                RateLimitedLogger.warn(LOGGER, "Compact L9 at {} could not create its infinite domain", worldPosition);
-                return;
-            }
-            tag.putUUID(DOMAIN_TAG, domainId);
-        }
-        tag.putString(MODE_TAG, "formed_infinite");
-        restoreInfiniteDomainFromItem(carrier);
-    }
-
     public static @Nullable UUID readDroppedDomain(ItemStack stack) {
-        CompoundTag tag = stack.getTag();
-        return tag != null && tag.hasUUID(DOMAIN_TAG) ? tag.getUUID(DOMAIN_TAG) : null;
+        return ECOStorageSystemBlockEntity.readControllerDomain(stack);
     }
 
     public @Nullable ModularUI createCommunicationPortUI(BlockUIHolder holder) {

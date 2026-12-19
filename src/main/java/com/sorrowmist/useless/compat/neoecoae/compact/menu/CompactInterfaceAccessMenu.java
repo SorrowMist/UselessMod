@@ -1,5 +1,6 @@
 package com.sorrowmist.useless.compat.neoecoae.compact.menu;
 
+import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.factory.BlockUIMenuType;
 import cn.dancingsnow.neoecoae.platform.ui.runtime.gui.factory.BlockUIMenuType.BlockUIHolder;
 import com.lowdragmc.lowdraglib.gui.factory.UIFactory;
 import com.sorrowmist.useless.UselessMod;
@@ -22,7 +23,6 @@ public final class CompactInterfaceAccessMenu {
             var host = player.level().getBlockEntity(holder.pos);
             if (!canAccess(player, host)) return null;
             var ui = host instanceof CompactC9BlockEntity c9 ? c9.createCommunicationPortUI(holder)
-                    : host instanceof CompactF9BlockEntity f9 ? f9.createCommunicationPortUI(holder)
                     : host instanceof CompactL9BlockEntity l9 ? l9.createCommunicationPortUI(holder) : null;
             return ui == null ? null : ui.nativeUI(holder);
         }
@@ -45,7 +45,17 @@ public final class CompactInterfaceAccessMenu {
     }
 
     public static void open(ServerPlayer player, BlockEntity host) {
-        if (canAccess(player, host)) FACTORY.openUI(new BlockUIHolder(player, host.getBlockPos()), player);
+        if (!canAccess(player, host)) {
+            return;
+        }
+        if (host instanceof CompactF9BlockEntity f9) {
+            var delegate = f9.getCraftingPatternMenuInterface();
+            if (delegate != null) {
+                BlockUIMenuType.openCraftingPatternInterface(player, delegate);
+            }
+            return;
+        }
+        FACTORY.openUI(new BlockUIHolder(player, host.getBlockPos()), player);
     }
 
     static boolean canAccess(Player player, BlockEntity host) {

@@ -173,26 +173,28 @@ public class EntropyTransmutationJeiCategory
         return recipe.id();
     }
 
-    private static mezz.jei.api.ingredients.IIngredientRenderer<ItemStack> countRenderer(long amount) {
-        if (amount <= Integer.MAX_VALUE) return ItemStackCountRenderer.INSTANCE;
-        return new mezz.jei.api.ingredients.IIngredientRenderer<>() {
-            @Override public void render(GuiGraphics graphics, ItemStack stack) {
-                if (stack == null || stack.isEmpty()) return;
-                graphics.renderFakeItem(stack, 0, 0);
+    private static ItemStackCountRenderer countRenderer(long amount) {
+        if (amount <= Integer.MAX_VALUE) {
+            return ItemStackCountRenderer.INSTANCE;
+        }
+        return new ItemStackCountRenderer() {
+            @Override
+            public void render(GuiGraphics graphics, ItemStack stack, int x, int y) {
+                if (stack == null || stack.isEmpty()) {
+                    return;
+                }
+                graphics.renderFakeItem(stack, x, y);
                 var font = net.minecraft.client.Minecraft.getInstance().font;
                 String text = compactCount(amount);
                 float scale = Math.min(0.666f, 16.0f / Math.max(1, font.width(text)));
                 graphics.pose().pushPose();
                 try {
-                    graphics.pose().translate(16.0 - font.width(text) * scale, 16.0 - font.lineHeight * scale, 200);
+                    graphics.pose().translate(x + 16 - font.width(text) * scale, y + 16 - font.lineHeight * scale, 200);
                     graphics.pose().scale(scale, scale, 1);
                     graphics.drawString(font, text, 0, 0, 0xFFFFFF, true);
                 } finally {
                     graphics.pose().popPose();
                 }
-            }
-            @Override public List<Component> getTooltip(ItemStack stack, net.minecraft.world.item.TooltipFlag flag) {
-                return ItemStackCountRenderer.INSTANCE.getTooltip(stack, flag);
             }
         };
     }

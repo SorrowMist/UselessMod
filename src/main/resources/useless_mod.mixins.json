@@ -51,6 +51,7 @@
     "ServerGamePacketListenerImplMixin"
   ],
   "client": [
+    "jei.JeiItemCountDecorationMixin",
     "client.SlotPosAccessor",
     "ae2.TransformCategoryMergeMixin",
     "exmachinis.CompactingCategoryMixin",

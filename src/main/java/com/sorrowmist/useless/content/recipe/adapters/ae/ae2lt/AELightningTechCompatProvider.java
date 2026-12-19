@@ -36,6 +36,8 @@ public final class AELightningTechCompatProvider {
             new ResourceLocation("ae2", "annihilation_plane");
     private static final ResourceLocation OVERLOAD_TNT_ID =
             new ResourceLocation("ae2lt", "overload_tnt");
+    private static final ResourceLocation RESEARCH_NOTE_ID =
+            new ResourceLocation("ae2lt", "research_note");
     private static final int MATERIAL_WATER_AMOUNT = 1;
     private static final long MATERIAL_ENERGY = 2000L;
     private static final int MATERIAL_PROCESS_TIME = 200;
@@ -100,7 +102,8 @@ public final class AELightningTechCompatProvider {
         }
 
         Item overloadTnt = BuiltInRegistries.ITEM.getOptional(OVERLOAD_TNT_ID).orElse(null);
-        if (overloadTnt != null && overloadTnt != Items.AIR) {
+        Item researchNote = BuiltInRegistries.ITEM.getOptional(RESEARCH_NOTE_ID).orElse(null);
+        if (overloadTnt != null && overloadTnt != Items.AIR && researchNote != null && researchNote != Items.AIR) {
             recipes.add(createItemRecipe(
                     new ResourceLocation(
                             "ae2lt", "research_note_from_lightning_collapse_matrix"),
@@ -108,7 +111,7 @@ public final class AELightningTechCompatProvider {
                             new CountedIngredient(
                                     Ingredient.of(ModItems.LIGHTNING_COLLAPSE_MATRIX.get()), 1000L),
                             new CountedIngredient(Ingredient.of(overloadTnt), 1L)),
-                    new ItemStack(ModItems.RESEARCH_NOTE.get())));
+                    new ItemStack(researchNote)));
         }
 
         return List.copyOf(recipes);

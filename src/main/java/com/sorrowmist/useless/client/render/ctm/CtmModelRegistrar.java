@@ -8,12 +8,10 @@ import net.minecraft.client.renderer.block.BlockModelShaper;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.block.Block;
 import net.minecraftforge.client.event.ModelEvent;
 
 import java.util.Map;
-import java.util.function.Function;
 
 public final class CtmModelRegistrar {
     private static final String FURNACE_TEXTURE_ROOT =
@@ -26,20 +24,12 @@ public final class CtmModelRegistrar {
     }
 
     public static void modifyBakingResult(ModelEvent.ModifyBakingResult event) {
-        // ModifyBakingResult runs before atlas upload. Keep texture IDs until BakingCompleted.
-        Function<ResourceLocation, ResourceLocation> textureGetter = Function.identity();
-        ResourceLocation furnaceBase = sprite(textureGetter,
-                FURNACE_TEXTURE_ROOT + "furnace_casing");
-        ResourceLocation furnaceCtm = sprite(textureGetter,
-                FURNACE_TEXTURE_ROOT + "furnace_casing_ctm");
-        ResourceLocation uselessCoilActive = sprite(textureGetter,
-                COIL_TEXTURE_ROOT + "useless_coil_active");
-        ResourceLocation uselessCoilActiveCtm = sprite(textureGetter,
-                COIL_TEXTURE_ROOT + "useless_coil_active_ctm");
-        ResourceLocation usefulCoilActive = sprite(textureGetter,
-                COIL_TEXTURE_ROOT + "useful_coil_active");
-        ResourceLocation usefulCoilActiveCtm = sprite(textureGetter,
-                COIL_TEXTURE_ROOT + "useful_coil_active_ctm");
+        ResourceLocation furnaceBase = sprite(FURNACE_TEXTURE_ROOT + "furnace_casing");
+        ResourceLocation furnaceCtm = sprite(FURNACE_TEXTURE_ROOT + "furnace_casing_ctm");
+        ResourceLocation uselessCoilActive = sprite(COIL_TEXTURE_ROOT + "useless_coil_active");
+        ResourceLocation uselessCoilActiveCtm = sprite(COIL_TEXTURE_ROOT + "useless_coil_active_ctm");
+        ResourceLocation usefulCoilActive = sprite(COIL_TEXTURE_ROOT + "useful_coil_active");
+        ResourceLocation usefulCoilActiveCtm = sprite(COIL_TEXTURE_ROOT + "useful_coil_active_ctm");
 
         wrapBlock(event.getModels(), ModBlocks.MULTIBLOCK_ALLOY_FURNACE_CORE.get(),
                 furnaceBase, furnaceCtm);
@@ -59,31 +49,22 @@ public final class CtmModelRegistrar {
             String name = UselessCoilBlock.registryName(tier);
             boolean useful = tier == UselessCoilBlock.USEFUL_TIER;
             wrapBlock(event.getModels(), holder.get(),
-                    sprite(textureGetter, COIL_TEXTURE_ROOT + name),
-                    sprite(textureGetter, COIL_TEXTURE_ROOT + name + "_ctm"),
+                    sprite(COIL_TEXTURE_ROOT + name),
+                    sprite(COIL_TEXTURE_ROOT + name + "_ctm"),
                     useful ? usefulCoilActive : uselessCoilActive,
                     useful ? usefulCoilActiveCtm : uselessCoilActiveCtm);
         });
 
-        ResourceLocation plasticBase = sprite(textureGetter, PLASTIC_TEXTURE);
-        ResourceLocation plasticCtm = sprite(textureGetter, PLASTIC_CTM_TEXTURE);
+        ResourceLocation plasticBase = sprite(PLASTIC_TEXTURE);
+        ResourceLocation plasticCtm = sprite(PLASTIC_CTM_TEXTURE);
         GlowPlasticBlock.PLASTIC_CTM_BLOCKS.values().forEach(block ->
                 wrapBlock(event.getModels(), block.get(), plasticBase, plasticCtm));
         GlowPlasticBlock.GLOW_PLASTIC_CTM_BLOCKS.values().forEach(block ->
                 wrapBlock(event.getModels(), block.get(), plasticBase, plasticCtm));
     }
 
-    public static void bakingCompleted(ModelEvent.BakingCompleted event) {
-        var atlas = event.getModelManager().getAtlas(InventoryMenu.BLOCK_ATLAS);
-        event.getModels().values().stream().filter(CtmBakedModel.class::isInstance)
-                .map(CtmBakedModel.class::cast).distinct().forEach(model -> model.bindSprites(atlas::getSprite));
-    }
-
-    private static ResourceLocation sprite(
-            Function<ResourceLocation, ResourceLocation> textureGetter, String path) {
-        ResourceLocation texture = new ResourceLocation(
-                UselessMod.MODID, path);
-        return textureGetter.apply(texture);
+    private static ResourceLocation sprite(String path) {
+        return new ResourceLocation(UselessMod.MODID, path);
     }
 
     private static void wrapBlock(

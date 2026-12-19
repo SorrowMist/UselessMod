@@ -1,5 +1,8 @@
 package com.sorrowmist.useless.client.render.ctm;
 
+import com.google.common.base.Suppliers;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -19,33 +22,28 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 final class CtmBakedModel extends BakedModelWrapper<BakedModel> {
     private static final ModelProperty<Long> CONNECTIONS = new ModelProperty<>();
 
-    private final List<TexturePair> textures;
-    private volatile List<SpritePair> spritePairs = List.of();
+    private final Supplier<List<SpritePair>> spritePairs;
     private final ConcurrentMap<QuadCacheKey, List<BakedQuad>> quadCache =
             new ConcurrentHashMap<>();
 
     CtmBakedModel(BakedModel originalModel, ResourceLocation base, ResourceLocation ctm,
                   @Nullable ResourceLocation overlayBase, @Nullable ResourceLocation overlayCtm) {
         super(originalModel);
-        var pairs = new ArrayList<TexturePair>(2);
-        pairs.add(new TexturePair(base, ctm));
-        if (overlayBase != null && overlayCtm != null) pairs.add(new TexturePair(overlayBase, overlayCtm));
-        textures = List.copyOf(pairs);
-    }
-
-    // Called on the render thread once the current atlas has been uploaded. Each reload creates
-    // fresh wrappers, so worker threads never retain sprites from the previous atlas generation.
-    void bindSprites(java.util.function.Function<ResourceLocation, TextureAtlasSprite> getter) {
-        spritePairs = textures.stream().map(pair -> new SpritePair(
-                java.util.Objects.requireNonNull(getter.apply(pair.base())),
-                java.util.Objects.requireNonNull(getter.apply(pair.ctm())))).toList();
-        quadCache.clear();
+        // Dynamic model registries may omit overrides from values(). Resolve each wrapper
+        // once when world quads are requested, after the block atlas has been uploaded.
+        spritePairs = Suppliers.memoize(() -> {
+            var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
+            var primary = new SpritePair(atlas.apply(base), atlas.apply(ctm));
+            if (overlayBase == null || overlayCtm == null) return List.of(primary);
+            return List.of(primary, new SpritePair(atlas.apply(overlayBase), atlas.apply(overlayCtm)));
+        });
     }
 
     @Override
@@ -63,7 +61,7 @@ final class CtmBakedModel extends BakedModelWrapper<BakedModel> {
             @Nullable BlockState state, @Nullable Direction side, RandomSource random,
             ModelData modelData, @Nullable RenderType renderType) {
         Long packed = modelData.get(CONNECTIONS);
-        if (state == null || packed == null || spritePairs.isEmpty()) {
+        if (state == null || packed == null) {
             return originalModel.getQuads(state, side, random, modelData, renderType);
         }
         QuadCacheKey key = new QuadCacheKey(packed, side == null ? -1 : side.ordinal());
@@ -237,7 +235,7 @@ final class CtmBakedModel extends BakedModelWrapper<BakedModel> {
 
     @Nullable
     private SpritePair spritePairFor(BakedQuad quad) {
-        for (SpritePair sprites : spritePairs) {
+        for (SpritePair sprites : spritePairs.get()) {
             if (quad.getSprite() == sprites.base()
                     || quad.getSprite().contents().name()
                     .equals(sprites.base().contents().name())) {
@@ -278,8 +276,6 @@ final class CtmBakedModel extends BakedModelWrapper<BakedModel> {
 
     private record QuadCacheKey(long connections, int side) {
     }
-
-    private record TexturePair(ResourceLocation base, ResourceLocation ctm) {}
 
     private record SpritePair(TextureAtlasSprite base, TextureAtlasSprite ctm) {
     }

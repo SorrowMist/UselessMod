@@ -281,7 +281,6 @@ public class ClientSetup {
     @EventBusSubscriber(modid = UselessMod.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
     public static final class ModEvents {
         @SubscribeEvent public static void modifyBakedModels(ModelEvent.ModifyBakingResult event) { ClientSetup.modifyBakedModels(event); }
-        @SubscribeEvent public static void bakingCompleted(ModelEvent.BakingCompleted event) { CtmModelRegistrar.bakingCompleted(event); }
         @SubscribeEvent public static void registerGeometryLoaders(ModelEvent.RegisterGeometryLoaders event) { ClientSetup.registerGeometryLoaders(event); }
         @SubscribeEvent public static void onItemColor(RegisterColorHandlersEvent.Item event) { ClientSetup.onItemColor(event); }
         @SubscribeEvent public static void onBlockColor(RegisterColorHandlersEvent.Block event) { ClientSetup.onBlockColor(event); }

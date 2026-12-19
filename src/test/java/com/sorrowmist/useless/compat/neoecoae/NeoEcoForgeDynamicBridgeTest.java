@@ -1,5 +1,9 @@
 package com.sorrowmist.useless.compat.neoecoae;
 
+import net.minecraftforge.fml.ModList;
+import appeng.api.storage.MEStorage;
+import appeng.api.networking.security.IActionSource;
+import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.GridOutputTarget;
 import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingProvider;
@@ -46,7 +50,7 @@ class NeoEcoForgeDynamicBridgeTest {
         NeoEcoCompat.initialize(); // Registration must be idempotent.
     }
 
-    @AfterEach void clearJobs() { jobs.forEach(MANAGER::clearEcoJob); }
+    @AfterEach void clearJobs() { jobs.forEach(MANAGER::clearExternalJob); }
 
     private ECOCraftingJobContext job(IGrid grid) {
         ECOCraftingCPU cpu = mock(ECOCraftingCPU.class);
@@ -54,6 +58,16 @@ class NeoEcoForgeDynamicBridgeTest {
         UUID id = UUID.randomUUID();
         jobs.add(id);
         return new ECOCraftingJobContext(cpu, id, new GenericStack(key("expected"), 12), 12, 12);
+    }
+
+    private static long claim(IGrid grid, AEItemKey key, long amount) {
+        try (var mods = mockStatic(ModList.class)) {
+            var loaded = mock(ModList.class);
+            mods.when(ModList::get).thenReturn(loaded);
+            when(loaded.isLoaded("neoecoae")).thenReturn(true);
+            var output = new GridOutputTarget(grid, mock(MEStorage.class), mock(IActionSource.class));
+            return output.claim(key, amount);
+        }
     }
 
     private static AEItemKey key(String data) {
@@ -72,7 +86,7 @@ class NeoEcoForgeDynamicBridgeTest {
     }
 
     private static void reserve(ECOCraftingJobContext job, long copies) {
-        MANAGER.bindEcoDispatch(job.craftingJobId(), job.cpu(), NeoEcoCompat.grid(job),
+        MANAGER.bindExternalDispatch(job.craftingJobId(), job.cpu(), NeoEcoCompat.grid(job),
                 pattern(), job.finalOutput().what(), copies);
     }
 
@@ -91,15 +105,15 @@ class NeoEcoForgeDynamicBridgeTest {
         var job = job(grid);
         var provider = mock(AdvancedAlloyFurnaceBlockEntity.class);
         ECOCraftingLifecycle.fireJobStarted(job);
-        assertFalse(MANAGER.hasEcoPendingOnGrid(grid));
+        assertFalse(MANAGER.hasExternalPendingOnGrid(grid));
         ECOCraftingLifecycle.firePatternDispatched(new ECOCraftingDispatchEvent(job, pattern(), 3, provider));
-        assertEquals(6, MANAGER.ecoCandidates(grid, key("expected").getId()).get(0).remainingAmount());
+        assertEquals(6, MANAGER.externalCandidates(grid, key("expected").getId()).get(0).remainingAmount());
         verify((ECOCraftingCPU) job.cpu()).markDirty();
         ECOCraftingLifecycle.fireJobFinished(job, mock(ECOCraftingJobResult.class));
-        assertFalse(MANAGER.hasEcoPendingOnGrid(grid));
+        assertFalse(MANAGER.hasExternalPendingOnGrid(grid));
         ECOCraftingLifecycle.firePatternDispatched(new ECOCraftingDispatchEvent(
                 job, pattern(), 3, mock(ICraftingProvider.class)));
-        assertFalse(MANAGER.hasEcoPendingOnGrid(grid));
+        assertFalse(MANAGER.hasExternalPendingOnGrid(grid));
     }
 
     @Test void nativeNoArgumentAttachmentRoundTripsNbtAndEmptyLoadReplacesOldReservations() {
@@ -110,20 +124,17 @@ class NeoEcoForgeDynamicBridgeTest {
         CompoundTag saved = attachment.save();
         assertFalse(saved.isEmpty());
         attachment.clear(mock(ECOCraftingJobResult.class));
-        assertFalse(MANAGER.hasEcoPendingOnGrid(grid));
+        assertFalse(MANAGER.hasExternalPendingOnGrid(grid));
         load(attachment, saved);
-        var restored = MANAGER.ecoCandidates(grid, key("expected").getId()).get(0);
+        var restored = MANAGER.externalCandidates(grid, key("expected").getId()).get(0);
         assertEquals(key("expected"), restored.exactExpectedKey());
         assertEquals(6, restored.remainingAmount());
         attachment.load(new CompoundTag());
-        assertFalse(MANAGER.hasEcoPendingOnGrid(grid));
+        assertFalse(MANAGER.hasExternalPendingOnGrid(grid));
         assertTrue(attachment.save().isEmpty());
     }
 
     @Test void uniqueClaimUsesExactExpectedAndActualKeysCapsToReservationAndPersistsPartialProgress() throws Exception {
-        // Also prove the exact signature used by GridOutputTarget's reflective optional boundary.
-        assertNotNull(NeoEcoDynamicOutputCompat.class.getMethod("claim", IGrid.class,
-                appeng.api.stacks.AEKey.class, long.class));
         IGrid grid = mock(IGrid.class);
         var job = job(grid);
         reserve(job, 3);
@@ -142,16 +153,16 @@ class NeoEcoForgeDynamicBridgeTest {
             return new ECOCraftingOutputClaimResult(ECOCraftingOutputClaimResult.Status.ACCEPTED,
                     request.amount(), claimed, claimed, 0, 0, 12 - claimed, false);
         });
-        assertEquals(3, NeoEcoDynamicOutputCompat.claim(grid, actual, 100));
+        assertEquals(3, claim(grid, actual, 100));
         assertEquals(List.of(Actionable.SIMULATE, Actionable.MODULATE), calls.stream().map(ECOCraftingOutputClaimRequest::mode).toList());
         assertEquals(List.of(6L, 4L), calls.stream().map(ECOCraftingOutputClaimRequest::amount).toList());
-        assertEquals(3, MANAGER.ecoCandidates(grid, actual.getId()).get(0).remainingAmount());
+        assertEquals(3, MANAGER.externalCandidates(grid, actual.getId()).get(0).remainingAmount());
         verify(cpu).markDirty();
         var attachment = new NeoEcoDynamicJobAttachment(job);
         CompoundTag saved = attachment.save();
         attachment.clear(mock(ECOCraftingJobResult.class));
         load(attachment, saved);
-        assertEquals(3, MANAGER.ecoCandidates(grid, actual.getId()).get(0).remainingAmount());
+        assertEquals(3, MANAGER.externalCandidates(grid, actual.getId()).get(0).remainingAmount());
     }
 
     @Test void ambiguousJobsNeverCommitAndWrongGridOrZeroAmountNeverProbe() {
@@ -169,10 +180,10 @@ class NeoEcoForgeDynamicBridgeTest {
                         request.amount(), 2, 2, 0, 0, 10, false);
             });
         }
-        assertEquals(0, NeoEcoDynamicOutputCompat.claim(mock(IGrid.class), key("actual"), 20));
-        assertEquals(0, NeoEcoDynamicOutputCompat.claim(grid, key("actual"), 0));
-        assertEquals(0, NeoEcoDynamicOutputCompat.claim(grid, key("actual"), 20));
-        assertEquals(2, MANAGER.ecoCandidates(grid, key("actual").getId()).size());
+        assertEquals(0, claim(mock(IGrid.class), key("actual"), 20));
+        assertEquals(0, claim(grid, key("actual"), 0));
+        assertEquals(0, claim(grid, key("actual"), 20));
+        assertEquals(2, MANAGER.externalCandidates(grid, key("actual").getId()).size());
         for (var job : List.of(first, second)) verify((ECOCraftingCPU) job.cpu(), never()).markDirty();
     }
 
@@ -186,8 +197,8 @@ class NeoEcoForgeDynamicBridgeTest {
         IGrid grid = mock(IGrid.class);
         var cpu = (ECOCraftingCPU) job.cpu();
         when(cpu.getGrid()).thenReturn(grid);
-        assertTrue(MANAGER.hasEcoPendingOnGrid(grid));
-        assertEquals(4, MANAGER.ecoCandidates(grid, key("expected").getId()).get(0).remainingAmount());
+        assertTrue(MANAGER.hasExternalPendingOnGrid(grid));
+        assertEquals(4, MANAGER.externalCandidates(grid, key("expected").getId()).get(0).remainingAmount());
     }
 
     @Test void dispatchPolicySerializesOurDynamicOutputsButLeavesForeignProvidersAlone() {
@@ -201,7 +212,7 @@ class NeoEcoForgeDynamicBridgeTest {
         assertTrue(ECOCraftingDispatchPolicyRegistry.isProviderAvailable(context, other));
         when(other.isBusy()).thenReturn(true);
         assertFalse(ECOCraftingDispatchPolicyRegistry.isProviderAvailable(context, other));
-        MANAGER.clearEcoJob(job.craftingJobId());
+        MANAGER.clearExternalJob(job.craftingJobId());
         assertTrue(ECOCraftingDispatchPolicyRegistry.isProviderAvailable(context, ours));
         when(ours.isBusy()).thenReturn(true);
         assertFalse(ECOCraftingDispatchPolicyRegistry.isProviderAvailable(context, ours));

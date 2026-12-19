@@ -7,9 +7,9 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.crafting.CraftingPlan;
 import cn.dancingsnow.neoecoae.api.me.planning.ECOPlanningResultRegistry;
-import cn.dancingsnow.neoecoae.crafting.planner.result.ECOExecutionRequirement;
-import cn.dancingsnow.neoecoae.crafting.planner.result.ECOPlanningResult;
-import cn.dancingsnow.neoecoae.crafting.planner.result.PlanningStatus;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.execution.ECOExecutionRequirement;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.ECOPlanningResult;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.result.PlanningStatus;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.SmartDoublingPlanner;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.SmartDoublingPlans;
 import net.minecraftforge.fml.ModList;
@@ -81,9 +81,9 @@ class NeoEcoForgePlanningBridgeTest {
         }
     }
 
-    @Test void missingPlanningApiStillLoadsTheOptionalBridge() throws Exception {
+    @Test void absentEcoStillLoadsTheOptionalBridge() throws Exception {
         ModList mods = mock(ModList.class);
-        when(mods.isLoaded("neoecoae")).thenReturn(true);
+        when(mods.isLoaded("neoecoae")).thenReturn(false);
         try (var modList = mockStatic(ModList.class)) {
             modList.when(ModList::get).thenReturn(mods);
             String bridge = NeoEcoPlanningCompat.class.getName();

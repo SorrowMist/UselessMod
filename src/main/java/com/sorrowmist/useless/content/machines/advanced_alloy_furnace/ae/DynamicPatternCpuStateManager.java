@@ -14,7 +14,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -28,12 +27,8 @@ import java.util.function.Supplier;
 public final class DynamicPatternCpuStateManager {
     public static final DynamicPatternCpuStateManager INSTANCE = new DynamicPatternCpuStateManager();
     public static final String NBT_KEY = "uselessModDynamicComponentState";
-    private static final String ECO_CPU_LOGIC_CLASS =
-            "cn.dancingsnow.neoecoae.api.me.ECOCraftingCPULogic";
-
     private final Map<Object, CpuState> states = new WeakHashMap<>();
-    private final Map<UUID, EcoState> ecoStates = new LinkedHashMap<>();
-    private final Map<UUID, LinkedHashSet<Object>> stagedEcoOwners = new HashMap<>();
+    private final Map<UUID, ExternalState> externalStates = new LinkedHashMap<>();
 
     private DynamicPatternCpuStateManager() {
     }
@@ -71,9 +66,6 @@ public final class DynamicPatternCpuStateManager {
             states.put(logic, state);
         }
         state.register(pattern, finalOutputKey, pushedCopies);
-        if (ECO_CPU_LOGIC_CLASS.equals(logic.getClass().getName())) {
-            stagedEcoOwners.computeIfAbsent(craftingId, ignored -> new LinkedHashSet<>()).add(logic);
-        }
     }
 
     public synchronized ClaimResult claim(
@@ -99,10 +91,6 @@ public final class DynamicPatternCpuStateManager {
     public synchronized void clear(Object logic) {
         Objects.requireNonNull(logic, "logic");
         states.remove(logic);
-        stagedEcoOwners.values().removeIf(owners -> {
-            owners.remove(logic);
-            return owners.isEmpty();
-        });
     }
 
     @Nullable
@@ -146,96 +134,76 @@ public final class DynamicPatternCpuStateManager {
         return state == null ? List.of() : state.snapshots();
     }
 
-    /** Creates or refreshes the public-API state for one ECO job. */
-    public synchronized void ensureEcoJob(UUID craftingId, Object cpu, Supplier<?> grid) {
+    /** Creates or refreshes the public-API state for one external job. */
+    public synchronized void ensureExternalJob(UUID craftingId, Object cpu, Supplier<?> grid) {
         Objects.requireNonNull(craftingId, "craftingId");
-        EcoState state = ecoStates.get(craftingId);
+        ExternalState state = externalStates.get(craftingId);
         if (state == null) {
-            state = new EcoState(craftingId, cpu, grid, new CpuState(craftingId));
-            ecoStates.put(craftingId, state);
+            state = new ExternalState(craftingId, cpu, grid, new CpuState(craftingId));
+            externalStates.put(craftingId, state);
         } else {
             state.cpu = cpu;
             state.grid = grid;
         }
     }
 
-    public synchronized boolean hasEcoJob(@Nullable UUID craftingId) {
-        return craftingId != null && ecoStates.containsKey(craftingId);
+    public synchronized boolean hasExternalJob(@Nullable UUID craftingId) {
+        return craftingId != null && externalStates.containsKey(craftingId);
     }
 
-    /** Restores one ECO job attachment without exposing ECO's CPU internals. */
-    public synchronized void readEcoJob(
-            UUID craftingId, Object cpu, Supplier<?> grid, CompoundTag tag, HolderLookup.Provider registries) {
+    /** Restores one external job attachment. */
+    public synchronized void readExternalJob(
+            UUID craftingId,
+            Object cpu,
+            Supplier<?> grid,
+            CompoundTag tag,
+            HolderLookup.Provider registries
+    ) {
         Objects.requireNonNull(craftingId, "craftingId");
         Objects.requireNonNull(tag, "tag");
         Objects.requireNonNull(registries, "registries");
-        ecoStates.put(craftingId, new EcoState(
-                craftingId, cpu, grid, CpuState.fromTag(craftingId, tag)));
+        externalStates.put(craftingId, new ExternalState(
+                craftingId, cpu, grid, CpuState.fromTag(craftingId, tag)
+        ));
     }
 
     @Nullable
-    public synchronized CompoundTag writeEcoJob(UUID craftingId, HolderLookup.Provider registries) {
+    public synchronized CompoundTag writeExternalJob(UUID craftingId, HolderLookup.Provider registries) {
         Objects.requireNonNull(craftingId, "craftingId");
         Objects.requireNonNull(registries, "registries");
-        EcoState state = ecoStates.get(craftingId);
+        ExternalState state = externalStates.get(craftingId);
         return state == null || state.pending.isEmpty() ? null : state.pending.toTag();
     }
 
-    public synchronized void clearEcoJob(UUID craftingId) {
+    public synchronized void clearExternalJob(UUID craftingId) {
         Objects.requireNonNull(craftingId, "craftingId");
-        ecoStates.remove(craftingId);
-        stagedEcoOwners.remove(craftingId);
+        externalStates.remove(craftingId);
         states.entrySet().removeIf(entry -> craftingId.equals(entry.getValue().craftingId));
     }
 
-    /**
-     * Binds a successful ECO dispatch to its job attachment. The legacy staged state is consumed when
-     * P16's optional fast-path bridge called the compatibility methods below before this event arrived.
-     */
-    public synchronized void bindEcoDispatch(
+    public synchronized void bindExternalDispatch(
             UUID craftingId,
             Object cpu,
             Supplier<?> grid,
             DynamicComponentPattern pattern,
             @Nullable AEKey finalOutputKey,
-            long pushedCopies) {
+            long pushedCopies
+    ) {
         Objects.requireNonNull(craftingId, "craftingId");
         Objects.requireNonNull(pattern, "pattern");
         if (pushedCopies <= 0L) {
             throw new IllegalArgumentException("pushedCopies must be > 0");
         }
 
-        EcoState state = ecoStates.get(craftingId);
-        if (state == null) {
-            CpuState staged = takeStagedState(craftingId);
-            state = new EcoState(craftingId, cpu, grid, staged == null ? new CpuState(craftingId) : staged);
-            state.wasStaged = staged != null;
-            ecoStates.put(craftingId, state);
-        } else {
-            state.cpu = cpu;
-            state.grid = grid;
-            CpuState staged = takeStagedState(craftingId);
-            if (staged != null) {
-                if (state.pending.isEmpty()) {
-                    state.pending = staged;
-                } else {
-                    state.pending.mergeFrom(staged);
-                }
-                state.wasStaged = true;
-            }
-        }
-
-        if (!state.wasStaged) {
-            state.pending.register(pattern, finalOutputKey, pushedCopies);
-        }
-        state.wasStaged = false;
+        ensureExternalJob(craftingId, cpu, grid);
+        externalStates.get(craftingId).pending.register(pattern, finalOutputKey, pushedCopies);
     }
 
-    public synchronized boolean hasEcoPendingOnGrid(Object grid) {
+    public synchronized boolean hasExternalPendingOnGrid(Object grid) {
         if (grid == null) {
             return false;
         }
-        for (EcoState state : ecoStates.values()) {
+        for (ExternalState state : externalStates.values()) {
             if (!state.pending.isEmpty() && state.grid.get() == grid) {
                 return true;
             }
@@ -243,37 +211,36 @@ public final class DynamicPatternCpuStateManager {
         return false;
     }
 
-    public synchronized List<EcoCandidate> ecoCandidates(Object grid, ResourceLocation itemId) {
-        if (grid == null || itemId == null || ecoStates.isEmpty()) {
-            // 空表提前返回：本方法在产物回网路径上被高频调用（在改为逐键一次之前为每段一次），
-            // 无 ECO 任务时不应承担集合遍历与 List.copyOf 的分配开销。
+    public synchronized List<ExternalCandidate> externalCandidates(Object grid, ResourceLocation itemId) {
+        if (grid == null || itemId == null || externalStates.isEmpty()) {
             return List.of();
         }
-        List<EcoCandidate> result = new ArrayList<>();
-        for (EcoState state : ecoStates.values()) {
+        List<ExternalCandidate> result = new ArrayList<>();
+        for (ExternalState state : externalStates.values()) {
             if (state.pending.isEmpty() || state.grid.get() != grid) {
                 continue;
             }
             for (PendingSnapshot pending : state.pending.snapshots()) {
                 if (itemId.equals(pending.itemId()) && pending.remainingAmount() > 0L) {
-                    result.add(new EcoCandidate(
+                    result.add(new ExternalCandidate(
                             state.craftingId,
                             state.cpu,
                             pending.exactExpectedKey(),
-                            pending.remainingAmount()));
+                            pending.remainingAmount()
+                    ));
                 }
             }
         }
         return List.copyOf(result);
     }
 
-    public synchronized ClaimResult claimEcoExact(UUID craftingId, AEKey expectedKey, long amount) {
+    public synchronized ClaimResult claimExternalExact(UUID craftingId, AEKey expectedKey, long amount) {
         Objects.requireNonNull(craftingId, "craftingId");
         Objects.requireNonNull(expectedKey, "expectedKey");
         if (amount <= 0L) {
             return ClaimResult.EMPTY;
         }
-        EcoState state = ecoStates.get(craftingId);
+        ExternalState state = externalStates.get(craftingId);
         return state == null ? ClaimResult.EMPTY : state.pending.claimExact(expectedKey, amount, true);
     }
 
@@ -287,7 +254,7 @@ public final class DynamicPatternCpuStateManager {
             long registeredOrder) {
     }
 
-    public record EcoCandidate(
+    public record ExternalCandidate(
             UUID craftingId,
             Object cpu,
             AEKey exactExpectedKey,
@@ -519,26 +486,6 @@ public final class DynamicPatternCpuStateManager {
                     claimed, selected.routesToRequester, selected.exactExpectedKey)));
         }
 
-        private void mergeFrom(CpuState other) {
-            for (PendingOutput incoming : other.pendingByKey.values()) {
-                PendingOutput existing = pendingByKey.get(incoming.key);
-                if (existing == null) {
-                    PendingOutput copy = new PendingOutput(
-                            incoming.key,
-                            incoming.itemId,
-                            incoming.exactExpectedKey,
-                            incoming.remainingAmount,
-                            incoming.routesToRequester,
-                            incoming.registeredOrder);
-                    pendingByKey.put(copy.key, copy);
-                    pendingByItem.computeIfAbsent(copy.itemId, ignored -> new LinkedHashSet<>()).add(copy.key);
-                } else {
-                    existing.addExpected(incoming.remainingAmount);
-                }
-                nextSequence = Math.max(nextSequence, incoming.registeredOrder + 1L);
-            }
-        }
-
         private CompoundTag toTag() {
             CompoundTag tag = new CompoundTag();
             tag.putLong(TAG_NEXT_SEQUENCE, nextSequence);
@@ -622,35 +569,18 @@ public final class DynamicPatternCpuStateManager {
         }
     }
 
-    private static final class EcoState {
+    private static final class ExternalState {
         private final UUID craftingId;
         private Object cpu;
         private Supplier<?> grid;
-        private CpuState pending;
-        private boolean wasStaged;
+        private final CpuState pending;
 
-        private EcoState(UUID craftingId, Object cpu, Supplier<?> grid, CpuState pending) {
+        private ExternalState(UUID craftingId, Object cpu, Supplier<?> grid, CpuState pending) {
             this.craftingId = craftingId;
             this.cpu = cpu;
             this.grid = grid;
             this.pending = pending;
-            this.wasStaged = false;
         }
-    }
-
-    @Nullable
-    private CpuState takeStagedState(UUID craftingId) {
-        LinkedHashSet<Object> owners = stagedEcoOwners.remove(craftingId);
-        if (owners == null) {
-            return null;
-        }
-        for (Object owner : owners) {
-            CpuState state = states.remove(owner);
-            if (state != null) {
-                return state;
-            }
-        }
-        return null;
     }
 
     private static long saturatingAdd(long first, long second) {

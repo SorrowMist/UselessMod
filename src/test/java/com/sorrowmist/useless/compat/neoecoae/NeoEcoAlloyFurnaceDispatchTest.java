@@ -10,7 +10,7 @@ import cn.dancingsnow.neoecoae.api.me.provider.ECOBatchDispatchContext;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOIndeterminateBatchException;
 import com.sorrowmist.useless.InventoryTestBootstrap;
 import com.sorrowmist.useless.api.crafting.bigint.AlloyFurnaceBigIntegerBatch;
-import com.sorrowmist.useless.api.crafting.bigint.AlloyFurnaceBigIntegerTarget;
+import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.OmniversalBigIntegerTarget;
 import com.sorrowmist.useless.content.blockentities.multiblock.MePatternAssemblyBlockEntity;
 import com.sorrowmist.useless.content.blockentities.multiblock.MultiblockAlloyFurnaceCoreBlockEntity;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.AlloyFurnaceBatchScaling;
@@ -41,7 +41,7 @@ class NeoEcoAlloyFurnaceDispatchTest {
         var assembly = mock(MePatternAssemblyBlockEntity.class);
         var core = mock(MultiblockAlloyFurnaceCoreBlockEntity.class);
         var node = mock(IManagedGridNode.class);
-        var target = mock(AlloyFurnaceBigIntegerTarget.class);
+        var target = mock(OmniversalBigIntegerTarget.class);
         var pattern = pattern();
         when(assembly.getLevel()).thenReturn(level);
         when(assembly.getController()).thenReturn(core);
@@ -49,7 +49,7 @@ class NeoEcoAlloyFurnaceDispatchTest {
         when(assembly.getMainNode()).thenReturn(node);
         when(node.isActive()).thenReturn(true);
         when(core.isTaskExecutionEnabled()).thenReturn(true);
-        when(assembly.bigIntegerTarget()).thenReturn(target);
+        when(core.bigIntegerTarget()).thenReturn(target);
 
         var jobId = UUID.randomUUID();
         var key = AEItemKey.of(Items.IRON_INGOT);
@@ -77,7 +77,7 @@ class NeoEcoAlloyFurnaceDispatchTest {
         });
 
         var states = DynamicPatternCpuStateManager.INSTANCE;
-        states.ensureEcoJob(jobId, new Object(), () -> null);
+        states.ensureExternalJob(jobId, new Object(), () -> null);
         try {
             var prepared = provider.eco$prepareExactFastPath(context, count);
             assertNotNull(prepared);
@@ -87,27 +87,27 @@ class NeoEcoAlloyFurnaceDispatchTest {
             verify(ticket).commit(same(admitted.get()));
             verify(assembly, never()).pushPattern(any(), any());
         } finally {
-            states.clearEcoJob(jobId);
+            states.clearExternalJob(jobId);
         }
     }
 
     @Test
     void atomicWholeBatchDoesNotCommitLesserCountsAndFlagsUncertainAcceptance() {
-        var target = mock(AlloyFurnaceBigIntegerTarget.class);
+        var target = mock(OmniversalBigIntegerTarget.class);
         var ticket = mock(AlloyFurnaceBigIntegerBatch.class);
         var pattern = pattern();
         var prototype = new KeyCounter[0];
         var request = BigInteger.valueOf(5);
-        when(target.admit(pattern, prototype, request, null)).thenReturn(ticket);
+        when(target.admitFastPath(pattern, prototype, 5L)).thenReturn(ticket);
         when(ticket.count()).thenReturn(BigInteger.ONE);
-        assertFalse(NeoEcoAlloyFurnaceDispatch.commitWholeBatch(target, pattern, prototype, request));
+        assertFalse(NeoEcoAlloyFurnaceDispatch.commitWholeBatch(target, pattern, prototype, 5L));
         verify(ticket, never()).commit(any());
 
         when(ticket.count()).thenReturn(request);
         var failure = new IllegalStateException("uncertain");
         when(ticket.commit(prototype)).thenThrow(failure);
         var nativeFailure = assertThrows(ECOIndeterminateBatchException.class,
-                () -> NeoEcoAlloyFurnaceDispatch.commitWholeBatch(target, pattern, prototype, request));
+                () -> NeoEcoAlloyFurnaceDispatch.commitWholeBatch(target, pattern, prototype, 5L));
         assertSame(failure, nativeFailure.getCause());
     }
 

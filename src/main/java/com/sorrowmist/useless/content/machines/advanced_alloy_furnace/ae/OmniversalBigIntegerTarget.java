@@ -125,6 +125,18 @@ public final class OmniversalBigIntegerTarget implements AlloyFurnaceBigIntegerT
         return new Batch(pattern, prototype, capacity.accepted(), cpu);
     }
 
+    /** Recheck machine capacity without applying the throttle to an already funded request. */
+    public @Nullable AlloyFurnaceBigIntegerBatch admitFastPath(
+            IPatternDetails pattern,
+            KeyCounter[] prototype,
+            long copies
+    ) {
+        if (copies <= 0L || AlloyFurnaceFastPathSupport.exactCapacity(this, pattern, prototype) < copies) {
+            return null;
+        }
+        return new Batch(pattern, prototype, BigInteger.valueOf(copies), null);
+    }
+
     /** 本机当前线程数（多方块跟随线圈线程）。 */
     private int threads() {
         return this.core.getMaxAETaskCount();

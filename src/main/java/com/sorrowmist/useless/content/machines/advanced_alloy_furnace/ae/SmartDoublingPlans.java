@@ -4,7 +4,7 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.crafting.CraftingPlan;
-import com.sorrowmist.useless.compat.forge1201.OptionalIntegration;
+import com.sorrowmist.useless.compat.neoecoae.NeoEcoPlanningCompat;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -36,8 +36,7 @@ public final class SmartDoublingPlans {
 
         // ECO's schedule is tied to this exact confirmed task/material vector. Rebuilding the plan
         // here would detach its dependency order and startup seeds before the CPU receives it.
-        if (OptionalIntegration.call("neoecoae", "com.sorrowmist.useless.compat.neoecoae.NeoEcoPlanningCompat",
-                "shouldPreserveSubmissionPlan", Boolean.class, false, new Class<?>[]{ICraftingPlan.class}, plan)) {
+        if (NeoEcoPlanningCompat.shouldPreserveSubmissionPlan(plan)) {
             return plan;
         }
 

@@ -22,7 +22,7 @@ public final class NeoEcoDynamicJobAttachment implements ECOCraftingJobAttachmen
         this.craftingJobId = context.craftingJobId();
         this.cpu = context.cpu();
         this.grid = NeoEcoCompat.grid(context);
-        DynamicPatternCpuStateManager.INSTANCE.ensureEcoJob(craftingJobId, cpu, grid);
+        DynamicPatternCpuStateManager.INSTANCE.ensureExternalJob(craftingJobId, cpu, grid);
     }
 
     @Override
@@ -33,19 +33,20 @@ public final class NeoEcoDynamicJobAttachment implements ECOCraftingJobAttachmen
     @Override
     public CompoundTag save() {
         // Forge ECO and AE2 persist native NBT without a registry lookup.
-        CompoundTag tag = DynamicPatternCpuStateManager.INSTANCE.writeEcoJob(craftingJobId, RegistryAccess.EMPTY);
+        CompoundTag tag = DynamicPatternCpuStateManager.INSTANCE.writeExternalJob(craftingJobId, RegistryAccess.EMPTY);
         return tag == null ? new CompoundTag() : tag;
     }
 
     @Override
     public void load(CompoundTag tag) {
-        // Replace, including an empty attachment: ensureEcoJob alone would retain stale claims.
-        DynamicPatternCpuStateManager.INSTANCE.readEcoJob(
-                craftingJobId, cpu, grid, tag, RegistryAccess.EMPTY);
+        // Replace, including an empty attachment: ensureExternalJob alone would retain stale claims.
+        DynamicPatternCpuStateManager.INSTANCE.readExternalJob(
+                craftingJobId, cpu, grid, tag, RegistryAccess.EMPTY
+        );
     }
 
     @Override
     public void clear(ECOCraftingJobResult result) {
-        DynamicPatternCpuStateManager.INSTANCE.clearEcoJob(craftingJobId);
+        DynamicPatternCpuStateManager.INSTANCE.clearExternalJob(craftingJobId);
     }
 }

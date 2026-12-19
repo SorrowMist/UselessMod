@@ -16,6 +16,7 @@ import cn.dancingsnow.neoecoae.api.me.lifecycle.ECOCraftingLifecycle;
 import cn.dancingsnow.neoecoae.api.me.lifecycle.ECOCraftingLifecycleListener;
 import com.sorrowmist.useless.content.blockentities.AdvancedAlloyFurnaceBlockEntity;
 import com.sorrowmist.useless.content.blockentities.multiblock.MePatternAssemblyBlockEntity;
+import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.AlloyFurnaceFastPathSupport;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.DynamicPatternCpuStateManager;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.DynamicPatternExecution;
 import net.minecraft.resources.ResourceLocation;
@@ -38,14 +39,18 @@ public final class NeoEcoCompat {
         if (initialized) {
             return;
         }
-        ECOCraftingJobAttachmentRegistry.register(
-                DYNAMIC_OUTPUT_ATTACHMENT, NeoEcoDynamicJobAttachment::new);
+        ECOCraftingJobAttachmentRegistry.register(DYNAMIC_OUTPUT_ATTACHMENT, NeoEcoDynamicJobAttachment::new);
         ECOCraftingLifecycle.register(LIFECYCLE);
         ECOCraftingDispatchPolicyRegistry.register(POLICY);
-        ECOFastPathFacade.registerProvider(AdvancedAlloyFurnaceBlockEntity.class, NeoEcoAlloyFurnaceDispatch::new, true);
-        ECOFastPathFacade.registerProvider(MePatternAssemblyBlockEntity.class, NeoEcoAlloyFurnaceDispatch::new, true);
-        ECOPatternSemanticsRegistry.register(new ResourceLocation("useless_mod", "dynamic_pattern"),
-                100, new NeoEcoPatternSemantics());
+        ECOFastPathFacade.registerProvider(
+                AdvancedAlloyFurnaceBlockEntity.class, NeoEcoAlloyFurnaceDispatch::new, true
+        );
+        ECOFastPathFacade.registerProvider(
+                MePatternAssemblyBlockEntity.class, NeoEcoAlloyFurnaceDispatch::new, true
+        );
+        ECOPatternSemanticsRegistry.register(
+                new ResourceLocation("useless_mod", "dynamic_pattern"), 100, new NeoEcoPatternSemantics()
+        );
         initialized = true;
     }
 
@@ -53,36 +58,34 @@ public final class NeoEcoCompat {
         return context.cpu() instanceof ECOCraftingCPU cpu ? cpu::getGrid : () -> null;
     }
 
-    private static boolean isUselessProvider(ICraftingProvider provider) {
-        return provider instanceof AdvancedAlloyFurnaceBlockEntity
-                || provider instanceof MePatternAssemblyBlockEntity;
-    }
-
     private static final class Lifecycle implements ECOCraftingLifecycleListener {
         @Override
         public void onJobStarted(ECOCraftingJobContext context) {
-            DynamicPatternCpuStateManager.INSTANCE.ensureEcoJob(
-                    context.craftingJobId(), context.cpu(), grid(context));
+            DynamicPatternCpuStateManager.INSTANCE.ensureExternalJob(
+                    context.craftingJobId(), context.cpu(), grid(context)
+            );
         }
 
         @Override
         public void onPatternDispatched(ECOCraftingDispatchEvent event) {
-            if (!isUselessProvider(event.provider())) return;
-            DynamicPatternExecution.Resolved resolved =
-                    DynamicPatternExecution.resolve(event.pattern());
+            if (!AlloyFurnaceFastPathSupport.isProvider(event.provider())) {
+                return;
+            }
+            var resolved = DynamicPatternExecution.resolve(event.pattern());
             if (resolved == null || !resolved.pattern().usesDynamicOutputs()) {
                 return;
             }
             // The furnace's dynamic reservation ledger is long-based. Never use ECO's
             // saturated dispatchedCrafts view for a BigInteger dispatch outside that range.
             long copies = Math.multiplyExact(resolved.copies(), event.exactDispatchedCrafts().longValueExact());
-            DynamicPatternCpuStateManager.INSTANCE.bindEcoDispatch(
+            DynamicPatternCpuStateManager.INSTANCE.bindExternalDispatch(
                     event.job().craftingJobId(),
                     event.job().cpu(),
                     grid(event.job()),
                     resolved.pattern(),
                     event.job().finalOutput() == null ? null : event.job().finalOutput().what(),
-                    copies);
+                    copies
+            );
             if (event.job().cpu() instanceof ECOCraftingCPU cpu) {
                 cpu.markDirty();
             }
@@ -90,19 +93,19 @@ public final class NeoEcoCompat {
 
         @Override
         public void onJobFinished(ECOCraftingJobContext context, ECOCraftingJobResult result) {
-            DynamicPatternCpuStateManager.INSTANCE.clearEcoJob(context.craftingJobId());
+            DynamicPatternCpuStateManager.INSTANCE.clearExternalJob(context.craftingJobId());
         }
     }
 
     private static final class DispatchPolicy implements ECOCraftingDispatchPolicy {
         @Override
         public boolean isProviderAvailable(ECOCraftingCpuContext context, ICraftingProvider provider) {
-            if (!isUselessProvider(provider)) {
+            if (!AlloyFurnaceFastPathSupport.isProvider(provider)) {
                 return !provider.isBusy();
             }
             Object grid = context.cpu() instanceof ECOCraftingCPU cpu ? cpu.getGrid() : null;
             return !provider.isBusy()
-                    && !DynamicPatternCpuStateManager.INSTANCE.hasEcoPendingOnGrid(grid);
+                    && !DynamicPatternCpuStateManager.INSTANCE.hasExternalPendingOnGrid(grid);
         }
     }
 }

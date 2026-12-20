@@ -9,7 +9,7 @@ group = mod_group_id
 base { archivesName = mod_id }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 def neoEcoVersion = '20.5.12'
-def lightningVersion = '2.2.0-alpha'
+def lightningVersion = '2.2.0-alpha.2'
 def thunderboltVersion = '2.1.0-alpha'
 
 repositories {

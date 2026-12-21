@@ -1,5 +1,6 @@
 package com.sorrowmist.useless.content.recipe.adapters;
 
+import com.sorrowmist.useless.api.recipe.AlloyFurnaceCompatApi;
 import com.sorrowmist.useless.content.recipe.AdapterGuards;
 import com.sorrowmist.useless.content.recipe.AlloyFurnaceRecipeManager;import com.sorrowmist.useless.content.recipe.IRecipeAdapter;
 import com.sorrowmist.useless.content.recipe.RecipeSourceIds;
@@ -95,6 +96,7 @@ import com.sorrowmist.useless.content.recipe.adapters.productivebees.CentrifugeR
 import com.sorrowmist.useless.content.recipe.adapters.summoningrituals.SummoningRitualsAltarRecipeAdapter;
 import com.sorrowmist.useless.content.recipe.adapters.fluxnetworks.FluxNetworksRecipeAdapter;
 import com.sorrowmist.useless.content.recipe.adapters.hostilenetworks.HostileNetworksRecipeAdapter;
+import com.sorrowmist.useless.content.recipe.adapters.roost.RoostRecipeAdapter;
 import com.sorrowmist.useless.core.config.ConfigManager;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -171,6 +173,7 @@ public final class RecipeAdapterCompatRegistry {
     public static final String JDTE = RecipeSourceIds.JDTE;
     public static final String IRONS_SPELLBOOKS = RecipeSourceIds.IRONS_SPELLBOOKS;
     public static final String HOSTILE_NETWORKS = RecipeSourceIds.HOSTILE_NETWORKS;
+    public static final String CHICKEN_ROOST = RecipeSourceIds.CHICKEN_ROOST;
     public static final String APOTHIC_FLUX = RecipeSourceIds.APOTHIC_FLUX;
     public static final String FLUX_NETWORKS = RecipeSourceIds.FLUX_NETWORKS;
     public static final String APOTHEOSIS = RecipeSourceIds.APOTHEOSIS;
@@ -230,6 +233,7 @@ public final class RecipeAdapterCompatRegistry {
             new CompatEntry(JUSTDIRETHINGS, RecipeAdapterCompatRegistry::registerJustDireThings),
             new CompatEntry(IRONS_SPELLBOOKS, RecipeAdapterCompatRegistry::registerIronsSpellbooks),
             new CompatEntry(HOSTILE_NETWORKS, RecipeAdapterCompatRegistry::registerHostileNetworks),
+            new CompatEntry(CHICKEN_ROOST, RecipeAdapterCompatRegistry::registerRoost),
             new CompatEntry(APOTHIC_FLUX, RecipeAdapterCompatRegistry::registerApothicFlux),
             new CompatEntry(FLUX_NETWORKS, RecipeAdapterCompatRegistry::registerFluxNetworks),
             new CompatEntry(APOTHEOSIS, RecipeAdapterCompatRegistry::registerApotheosis),
@@ -608,6 +612,10 @@ public final class RecipeAdapterCompatRegistry {
 
     private static void registerHostileNetworks() {
         register(new HostileNetworksRecipeAdapter());
+    }
+
+    private static void registerRoost() {
+        AlloyFurnaceCompatApi.register(CHICKEN_ROOST, new RoostRecipeAdapter());
     }
 
     private static void registerApothicFlux() {

@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+### Added / 新增
+- 万象合金炉新增 Roost Ultimate 鸡舍生产配方兼容：资源鸡作为可重复使用的模具，每次消耗一份符合配方要求的饲料，保留基础产物数量与数据组件，并新增配方转换开关。（by [@nekomiya-saku](https://github.com/nekomiya-saku) in [4326c6d6](https://github.com/SorrowMist/UselessMod/commit/4326c6d6)）
+  - Added Roost Ultimate roost production recipe compatibility to the Omniversal Alloy Furnace. Resource chickens act as reusable molds, one matching feed item is consumed per operation, base output counts and data components are preserved, and a recipe conversion toggle is included.
+
+### Fixed / 修复
+- 修复 AE2 Lightning Tech 与 NeoECOAE 在降频时快速派发任务可能卡单的问题：按降频后的可用容量接收整批任务，避免派发数量被重复降频。（by [@Yang120231](https://github.com/Yang120231) in [9c6bd33d](https://github.com/SorrowMist/UselessMod/commit/9c6bd33d)）
+  - Fixed rapid dispatch jobs getting stuck in AE2 Lightning Tech and NeoECOAE when throttling was active. They now accept the full batch according to the throttled available capacity, avoiding a second reduction of the dispatch amount.
+
 ## [2.5.0.1]
 
 ### Changed / 变更

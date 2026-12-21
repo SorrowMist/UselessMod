@@ -166,6 +166,7 @@ public class ConfigManager {
     private static final ModConfigSpec.BooleanValue ENABLE_BIG_REACTORS_RECIPE_CONVERSION;
     private static final ModConfigSpec.BooleanValue ENABLE_IRONS_SPELLBOOKS_RECIPE_CONVERSION;
     private static final ModConfigSpec.BooleanValue ENABLE_HOSTILE_NETWORKS_RECIPE_CONVERSION;
+    private static final ModConfigSpec.BooleanValue ENABLE_CHICKEN_ROOST_RECIPE_CONVERSION;
     private static final ModConfigSpec.BooleanValue ENABLE_APOTHIC_FLUX_RECIPE_CONVERSION;
     private static final ModConfigSpec.BooleanValue ENABLE_FLUX_NETWORKS_RECIPE_CONVERSION;
     private static final ModConfigSpec.BooleanValue ENABLE_APOTHEOSIS_RECIPE_CONVERSION;
@@ -818,6 +819,8 @@ public class ConfigManager {
                 "enable_forbidden_arcanus_recipe_conversion", true);
         ENABLE_HOSTILE_NETWORKS_RECIPE_CONVERSION = defineRecipeConversionOption(
                 "enable_hostilenetworks_recipe_conversion", true);
+        ENABLE_CHICKEN_ROOST_RECIPE_CONVERSION = defineRecipeConversionOption(
+                "enable_chicken_roost_recipe_conversion", true);
         ENABLE_IMMERSIVE_ENGINEERING_RECIPE_CONVERSION = defineRecipeConversionOption(
                 "enable_immersiveengineering_recipe_conversion", true);
         ENABLE_INDUSTRIAL_FOREGOING_RECIPE_CONVERSION = defineRecipeConversionOption(
@@ -882,6 +885,7 @@ public class ConfigManager {
                 Map.entry("forbidden_arcanus", ENABLE_FORBIDDEN_ARCANUS_RECIPE_CONVERSION),
                 Map.entry("fluxnetworks", ENABLE_FLUX_NETWORKS_RECIPE_CONVERSION),
                 Map.entry("hostilenetworks", ENABLE_HOSTILE_NETWORKS_RECIPE_CONVERSION),
+                Map.entry("chicken_roost", ENABLE_CHICKEN_ROOST_RECIPE_CONVERSION),
                 Map.entry("immersiveengineering", ENABLE_IMMERSIVE_ENGINEERING_RECIPE_CONVERSION),
                 Map.entry("industrialforegoing", ENABLE_INDUSTRIAL_FOREGOING_RECIPE_CONVERSION),
                 Map.entry("irons_spellbooks", ENABLE_IRONS_SPELLBOOKS_RECIPE_CONVERSION),

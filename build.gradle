@@ -426,6 +426,12 @@ dependencies {
     compileOnly "curse.maven:placebo-283644:8463693"
     compileOnly "maven.modrinth:hostile-neural-networks:1.21.1-6.5.1"
 
+    // Roost Ultimate 4.2.2，仅在 GameTest 运行时加载及补齐其前置 CRLib 1.0.1。
+    def roostUltimate = "maven.modrinth:roostultimate:WtJFTpC4"
+    compileOnly roostUltimate
+    gameTestRuntimeOnly roostUltimate
+    gameTestRuntimeOnly "maven.modrinth:crlib:nV3BxE0Z"
+
     compileOnly "maven.modrinth:ex-deorum:3.12"
 
     //自然灵气

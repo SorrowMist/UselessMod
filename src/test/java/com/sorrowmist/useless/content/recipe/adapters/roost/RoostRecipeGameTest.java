@@ -11,10 +11,12 @@ import com.sorrowmist.useless.init.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -23,6 +25,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.tarantel.chickenroost.recipes.ModRecipes;
 import net.tarantel.chickenroost.recipes.RoostRecipe;
+import net.tarantel.chickenroost.util.Config;
 import net.tarantel.chickenroost.util.ModDataComponents;
 
 import java.util.List;
@@ -63,6 +66,7 @@ public final class RoostRecipeGameTest {
             check(result.molds().size() == 1 && result.mold().equals(r.ingredient1()), "Mold mismatch " + holder.id());
             check(result.outputs().size() == 1 && ItemStack.matches(result.outputs().getFirst(), r.output()),
                     "Output mismatch " + holder.id());
+            check(result.processTime() == r.time() * Config.roost_speed_tick.get(), "Duration mismatch " + holder.id());
         }
         check(expected > 0 && converted.size() == expected, "Unexpected catalog size " + converted.size());
         LogUtils.getLogger().info("Roost Ultimate 鸡舍配方转换覆盖：{}/{}", expected, source.size());
@@ -109,10 +113,25 @@ public final class RoostRecipeGameTest {
         check(!adapter.matchesMold(new ItemStack(Items.CHICKEN)), "Non-resource chicken accepted");
         var valid = manager.findRecipe(level, List.of(tier4), List.of(), diamond);
         check(valid != null && valid.outputs().getFirst().is(Items.DIAMOND), "Tier 4 diamond production failed");
+        check(valid.energy() == 16_000L, "Tier 4 energy mismatch");
         var higher = manager.findRecipe(level, List.of(tier9), List.of(), iron);
         check(higher != null && higher.outputs().getFirst().is(Items.IRON_INGOT), "Wrong output with iron chicken");
+        check(higher.energy() == 4_000L, "Tier 9 feed changed the tier 2 recipe cost");
         var ae = manager.findRecipe(level, List.of(), List.of(), List.of(GenericStack.fromItemStack(tier9)), diamond);
         check(ae != null && ae.id().equals(valid.id()), "AE item input did not match the same recipe");
+        check(ae.energy() == valid.energy(), "AE input changed the recipe cost");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void feedTierPricing(GameTestHelper helper) {
+        var tier10 = Ingredient.of(TagKey.create(Registries.ITEM, ResourceLocation.parse("c:seeds/tier10orup")));
+        check(RoostRecipeAdapter.feedEnergy(tier10) == 1_024_000L, "Tier 10 tag cost mismatch");
+        var expanded = Ingredient.of(roost("chicken_food_tier_9"), roost("chicken_food_tier_3"));
+        check(RoostRecipeAdapter.feedEnergy(expanded) == 8_000L, "Expanded feed lost its minimum tier");
+        check(RoostRecipeAdapter.feedEnergy(Ingredient.of(Items.WHEAT_SEEDS)) == 2_000L, "Unknown feed cost mismatch");
+        var extreme = Ingredient.of(TagKey.create(Registries.ITEM, ResourceLocation.parse("c:seeds/tier65orup")));
+        check(RoostRecipeAdapter.feedEnergy(extreme) == Long.MAX_VALUE, "Feed cost overflowed");
         helper.succeed();
     }
 
@@ -127,12 +146,14 @@ public final class RoostRecipeGameTest {
         var converted = adapter.convert(new RecipeHolder<>(id, source), helper.getLevel());
         check(converted != null && ItemStack.matches(output, converted.outputs().getFirst()), "Lost output data");
         check(converted.outputs().getFirst() != output, "Aliased source stack");
+        check(converted.processTime() == 11 * Config.roost_speed_tick.get(), "Lost custom recipe time");
+        check(converted.energy() == 4_000L, "Explicit tier 2 feed cost mismatch");
         check(adapter.findMatchingRecipes(helper.getLevel(), Map.of(feed, 0L), Map.of(), roost("c_iron")).isEmpty(),
                 "Zero feed count was accepted");
         helper.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 300)
+    @GameTest(template = "empty", timeoutTicks = 800)
     public static void furnaceConsumesOnlyFeed(GameTestHelper helper) {
         var pos = new BlockPos(1, 1, 1);
         helper.setBlock(pos, ModBlocks.ADVANCED_ALLOY_FURNACE_BLOCK.get());
@@ -144,13 +165,13 @@ public final class RoostRecipeGameTest {
         furnace.setItemInSlot(MOLD_SLOT, mold);
         furnace.setItemInSlot(INPUT_SLOTS_START, roost("chicken_food_tier_4").copyWithCount(3));
         furnace.setEnergy(furnace.getMaxEnergy());
-        helper.runAfterDelay(180, () -> {
+        // 默认鸡舍周期为 200 tick，等待三份饲料全部处理完毕。
+        helper.succeedWhen(() -> {
             var inventory = furnace.getItemHandler();
             var result = inventory.getStackInSlot(OUTPUT_SLOTS_START);
-            check(result.is(Items.DIAMOND) && result.getCount() == 3, "Expected three diamonds, got " + result);
+            helper.assertTrue(result.is(Items.DIAMOND) && result.getCount() == 3, "Expected three diamonds, got " + result);
             check(inventory.getStackInSlot(INPUT_SLOTS_START).isEmpty(), "Unconsumed feed");
             check(ItemStack.matches(original, inventory.getStackInSlot(MOLD_SLOT)), "Mold or chicken stats changed");
-            helper.succeed();
         });
     }
 }

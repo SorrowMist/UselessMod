@@ -227,7 +227,7 @@ public class AdapterUtils {
         return null;
     }
 
-    private static Optional<TagKey<Item>> directItemTag(Ingredient ingredient) {
+    public static Optional<TagKey<Item>> directItemTag(Ingredient ingredient) {
         if (ingredient.isCustom()) return Optional.empty();
         Ingredient.Value[] values = ingredient.getValues();
         if (values.length != 1 || !(values[0] instanceof Ingredient.TagValue tagValue)) {

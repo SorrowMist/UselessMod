@@ -198,6 +198,7 @@
   "block.useless_mod.teleport_block_2": "Odd Dimension Teleport Block",
   "block.useless_mod.teleport_block_3": "Triple Dimension Teleport Block",
   "block.useless_mod.advanced_alloy_furnace_block": "Advanced Alloy Furnace",
+  "tooltip.useless_mod.advanced_alloy_furnace.cleaning": "Can be reset with a shapeless crafting recipe; stored items, fluids, energy and tier upgrades will be lost",
   "block.useless_mod.creator_doll_block": "Creator Skin Doll",
   "block.useless_mod.supervisor": "Supervisor",
   "block.useless_mod.black_glow_plastic": "Black Glow Plastic",

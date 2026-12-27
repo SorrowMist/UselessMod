@@ -198,6 +198,7 @@
   "block.useless_mod.teleport_block_2": "偶数维度传送方块",
   "block.useless_mod.teleport_block_3": "三维度传送方块",
   "block.useless_mod.advanced_alloy_furnace_block": "万象合金炉",
+  "tooltip.useless_mod.advanced_alloy_furnace.cleaning": "可在工作台中无序合成以清除机器数据；内部物品、流体、能量与阶级升级将一并丢失",
   "block.useless_mod.creator_doll_block": "制作者皮肤玩偶",
   "block.useless_mod.supervisor": "监工",
   "block.useless_mod.black_glow_plastic": "黑色荧光塑料",

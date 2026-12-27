@@ -6,6 +6,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.GenericStack;
 import com.mojang.logging.LogUtils;
+import com.sorrowmist.useless.UselessMod;
 import com.sorrowmist.useless.api.enums.AlloyFurnaceMode;
 import com.sorrowmist.useless.content.recipe.AdapterUtils;
 import com.sorrowmist.useless.content.recipe.AdvancedAlloyFurnaceRecipe;
@@ -15,6 +16,7 @@ import com.sorrowmist.useless.content.recipe.IRecipeAdapter;
 import com.sorrowmist.useless.content.recipe.ItemIngredientAllocator;
 import com.sorrowmist.useless.content.recipe.adapters.extendedcrafting.ExtendedCraftingAdapterUtils;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -51,6 +53,15 @@ public final class CraftingRecipeAdapter implements IRecipeAdapter<CraftingRecip
     private static final int CRAFTING_GRID_SIZE = 3;
     private static final int CRAFTING_GRID_SLOTS = CRAFTING_GRID_SIZE * CRAFTING_GRID_SIZE;
 
+    /**
+     * 万象合金炉的数据清除配方只供工作台使用。
+     *
+     * <p>转换进合金炉后会带上工作台模具，而模具优先级高于输入数量；
+     * 机器备齐核心配方材料时，该配方可能抢占核心配方，因此在此排除。</p>
+     */
+    private static final ResourceLocation FURNACE_CLEANING_RECIPE =
+            UselessMod.id("crafting/advanced_alloy_furnace_cleaning");
+
     @Override
     public Class<CraftingRecipe> getRecipeClass() {
         return CraftingRecipe.class;
@@ -69,7 +80,7 @@ public final class CraftingRecipeAdapter implements IRecipeAdapter<CraftingRecip
     @Override
     public List<AdvancedAlloyFurnaceRecipe> convertAll(
             RecipeHolder<CraftingRecipe> holder, Level level) {
-        if (holder == null || !isSupported(holder.value())) {
+        if (holder == null || isExcluded(holder) || !isSupported(holder.value())) {
             return List.of();
         }
 
@@ -85,7 +96,7 @@ public final class CraftingRecipeAdapter implements IRecipeAdapter<CraftingRecip
     @Override
     public List<AdvancedAlloyFurnaceRecipe> convertAll(
             RecipeHolder<CraftingRecipe> holder, Level level, List<ItemStack> actualInputs) {
-        if (holder == null || !isSupported(holder.value())) {
+        if (holder == null || isExcluded(holder) || !isSupported(holder.value())) {
             return List.of();
         }
         if (actualInputs == null || actualInputs.isEmpty()) {
@@ -129,7 +140,7 @@ public final class CraftingRecipeAdapter implements IRecipeAdapter<CraftingRecip
         RecipeManager recipeManager = level.getRecipeManager();
         List<RecipeHolder<CraftingRecipe>> matches = new ArrayList<>();
         for (RecipeHolder<CraftingRecipe> holder : recipeManager.getAllRecipesFor(RecipeType.CRAFTING)) {
-            if (!isSupported(holder.value())) {
+            if (isExcluded(holder) || !isSupported(holder.value())) {
                 continue;
             }
             if (actualInputs != null && !actualInputs.isEmpty()) {
@@ -172,6 +183,11 @@ public final class CraftingRecipeAdapter implements IRecipeAdapter<CraftingRecip
         } catch (RuntimeException exception) {
             return false;
         }
+    }
+
+    /** 数据清除配方只供工作台使用，不进入万象炉配方目录。 */
+    private static boolean isExcluded(RecipeHolder<CraftingRecipe> holder) {
+        return FURNACE_CLEANING_RECIPE.equals(holder.id());
     }
 
     private static AdvancedAlloyFurnaceRecipe createRecipe(

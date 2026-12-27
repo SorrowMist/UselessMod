@@ -230,7 +230,7 @@ public class AdvancedAlloyFurnaceBlock extends Block implements EntityBlock {
     /**
      * 检查熔炉是否全空
      * @param furnace 熔炉方块实体
-     * @return 如果无物品、无能量、无流体、无模具、无进度返回true
+     * @return 如果无物品、无流体、无模具、无进度返回true
      */
     private static boolean isFurnaceEmpty(AdvancedAlloyFurnaceBlockEntity furnace) {
         // 检查物品栏
@@ -243,11 +243,10 @@ public class AdvancedAlloyFurnaceBlock extends Block implements EntityBlock {
             }
         }
         
-        // 检查能量
-        if (furnace.getEnergy() > 0) {
-            return false;
-        }
-        
+        // 能量不参与空判定：连接 AE 网络时熔炉会空闲自动补充能量，
+        // 若把能量计入掉落数据，仅被网络充能的机器也会带上不同的能量值，
+        // 导致同类机器无法合并，也无法满足多方块核心配方的堆叠需求。
+
         // 检查流体
         for (int i = 0; i < AdvancedAlloyFurnaceLayout.FLUID_TANK_COUNT; i++) {
             if (!furnace.getInputFluidTank(i).getFluid().isEmpty()) {

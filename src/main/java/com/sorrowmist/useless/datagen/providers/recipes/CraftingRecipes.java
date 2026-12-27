@@ -90,6 +90,7 @@ public class CraftingRecipes extends RecipeProvider {
         this.addUselessCoilRecipes(consumer);
         this.addUsefulCoilRecipe(consumer);
         this.addAlloyFurnaceCoreRecipe(consumer);
+        this.addAdvancedAlloyFurnaceCleaningRecipe(consumer);
         this.addWorldInteractionRecipes(consumer);
     }
 
@@ -542,6 +543,31 @@ public class CraftingRecipes extends RecipeProvider {
                                          .tier(9)
                                          .mode(AlloyFurnaceMode.NORMAL)
                                          .save(consumer, UselessMod.id("advanced_alloy/alloy_furnace_core"));
+    }
+
+    /**
+     * 万象合金炉的数据清除途径：在工作台中无序合成，把一台带有方块实体数据的
+     * 万象合金炉还原为出厂状态。
+     *
+     * <p>放置、升级或使用过的万象合金炉会把阶级、能量、流体等内容写入物品数据组件。
+     * 数据组件不同的机器无法在槽位内合并，而多方块核心配方需要十六台万象合金炉，
+     * 单方块万象炉仅有九个输入槽，因而无法同时容纳十六台各自带有不同数据的机器。</p>
+     *
+     * <p>无序配方只按物品匹配、不比较数据组件，因此可以接收任意数据状态的机器，
+     * 并输出一台不带任何数据组件的新机器。清除会丢弃机器内的物品、流体、能量与
+     * 阶级升级，只应在机器已清空后使用。</p>
+     *
+     * <p>该配方不参与万象炉配方转换：转换后会带上工作台模具，而模具优先级高于
+     * 输入数量，可能在机器备齐核心配方材料时抢占核心配方。</p>
+     */
+    private void addAdvancedAlloyFurnaceCleaningRecipe(RecipeOutput consumer) {
+        ShapelessRecipeBuilder.shapeless(
+                        RecipeCategory.MISC, ModBlocks.ADVANCED_ALLOY_FURNACE_BLOCK.get())
+                .requires(ModBlocks.ADVANCED_ALLOY_FURNACE_BLOCK.get())
+                .unlockedBy("has_advanced_alloy_furnace",
+                        has(ModBlocks.ADVANCED_ALLOY_FURNACE_BLOCK.get()))
+                .save(consumer, UselessMod.id(
+                        "crafting/advanced_alloy_furnace_cleaning"));
     }
 
     /** 无用齿轮按阶次取件；阶次范围为 1 至 9。 */

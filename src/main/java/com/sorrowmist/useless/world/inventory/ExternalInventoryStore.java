@@ -122,6 +122,18 @@ public final class ExternalInventoryStore {
         ExternalInventorySavedData.get(level.getServer(), reference).saveFrom(inventory, registries);
     }
 
+    /**
+     * 尝试以单槽位增量方式更新外置库存快照。
+     *
+     * @return {@code true} 表示快照已更新；{@code false} 表示调用方应改用 {@link #save}
+     */
+    public static boolean patch(Level level, @Nullable ExternalInventoryReference reference,
+                                ItemStackHandler inventory, int slot, HolderLookup.Provider registries) {
+        if (reference == null || level.isClientSide() || level.getServer() == null) return false;
+        return ExternalInventorySavedData.get(level.getServer(), reference)
+                .patchSlot(inventory, slot, registries);
+    }
+
     public static void release(Level level, BlockPos pos,
                                @Nullable ExternalInventoryReference reference) {
         if (reference == null || level.isClientSide() || level.getServer() == null) return;

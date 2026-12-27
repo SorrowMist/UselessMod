@@ -927,6 +927,27 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
         }
     }
 
+    /**
+     * 保存单个槽位变化对应的外置库存。
+     * <p>
+     * 输出槽的物品数量变化只需改写快照中的该槽位，避免在批量抽取时重复序列化全部样板槽；
+     * 其余槽位或物品、组件发生变化时仍执行完整保存。
+     *
+     * @param changedSlot 发生变化的槽位索引
+     */
+    private void saveExternalInventory(int changedSlot) {
+        if (level == null || level.isClientSide || !externalInventoryLoaded) {
+            return;
+        }
+        boolean isOutputSlot = changedSlot >= OUTPUT_SLOTS_START
+                && changedSlot < OUTPUT_SLOTS_START + OUTPUT_SLOTS_COUNT;
+        if (isOutputSlot && ExternalInventoryStore.patch(
+                level, inventoryReference, itemHandler, changedSlot, level.registryAccess())) {
+            return;
+        }
+        ExternalInventoryStore.save(level, inventoryReference, itemHandler, level.registryAccess());
+    }
+
     public void releaseExternalInventory() {
         saveExternalInventory();
         if (level != null) {
@@ -1952,10 +1973,10 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
         this.updatePatterns();
     }
 
-    private void onItemStorageChanged() {
+    private void onItemStorageChanged(int slot) {
         this.itemStorageRevision++;
         this.markRecipeInputsChanged();
-        saveExternalInventory();
+        saveExternalInventory(slot);
         this.setChanged();
     }
 

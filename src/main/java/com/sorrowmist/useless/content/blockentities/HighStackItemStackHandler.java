@@ -2,6 +2,7 @@ package com.sorrowmist.useless.content.blockentities;
 
 import com.mojang.serialization.DataResult;
 import com.sorrowmist.useless.init.ModTags;
+import com.sorrowmist.useless.world.inventory.ExternalInventorySlotPatcher;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -24,7 +25,7 @@ import java.util.function.IntConsumer;
  * 支持高堆叠数量的 ItemStackHandler
  * 允许槽位堆叠数量达到 Integer.MAX_VALUE（约21亿）
  */
-public class HighStackItemStackHandler extends ItemStackHandler {
+public class HighStackItemStackHandler extends ItemStackHandler implements ExternalInventorySlotPatcher {
     // NBT常量
     private static final String TAG_ITEMS = "Items";
     private static final String TAG_SLOT = "Slot";
@@ -40,7 +41,7 @@ public class HighStackItemStackHandler extends ItemStackHandler {
     private final int patternSlotsEnd;
 
     // 回调接口
-    private final Runnable onChangedCallback;
+    private final IntConsumer onChangedCallback;
     private final IntConsumer onMoldSlotChanged;
     private final IntConsumer onInputOrCatalystChanged;
     private final IntConsumer onPatternSlotChanged;
@@ -63,7 +64,7 @@ public class HighStackItemStackHandler extends ItemStackHandler {
     public HighStackItemStackHandler(int size, int moldSlot, int catalystSlot,
                                      int inputSlotsStart, int inputSlotsCount,
                                      int patternSlotsStart, int patternSlotsEnd,
-                                     Runnable onChangedCallback,
+                                     IntConsumer onChangedCallback,
                                      IntConsumer onMoldSlotChanged,
                                      IntConsumer onInputOrCatalystChanged,
                                      IntConsumer onPatternSlotChanged) {
@@ -219,10 +220,57 @@ public class HighStackItemStackHandler extends ItemStackHandler {
         return stack;
     }
 
+    /**
+     * 以增量方式把单个槽位的当前状态写入已序列化的库存快照。
+     * <p>
+     * 快照格式与本类的 {@link #serializeNBT(HolderLookup.Provider)} 一致：仅当快照中该槽位的
+     * 物品与组件未变化时改写 {@code RealCount}，槽位为空时移除对应条目。条目缺失或物品、组件
+     * 不匹配时返回 {@code false}，由调用方回退到完整序列化。
+     *
+     * @param serialized 已序列化的库存快照，方法内直接修改
+     * @param slot       发生变化的槽位索引
+     * @param provider   注册表访问器
+     * @return {@code true} 表示快照已与当前槽位一致；{@code false} 表示无法增量更新
+     */
+    @Override
+    public boolean patchSerializedSlot(CompoundTag serialized, int slot, HolderLookup.Provider provider) {
+        if (slot < 0 || slot >= this.stacks.size()) {
+            return false;
+        }
+
+        ListTag itemsTag = serialized.getList(TAG_ITEMS, Tag.TAG_COMPOUND);
+        int entryIndex = -1;
+        for (int i = 0; i < itemsTag.size(); i++) {
+            if ((itemsTag.getCompound(i).getByte(TAG_SLOT) & 255) == slot) {
+                entryIndex = i;
+                break;
+            }
+        }
+
+        ItemStack stack = this.stacks.get(slot);
+        if (stack.isEmpty()) {
+            if (entryIndex >= 0) {
+                itemsTag.remove(entryIndex);
+            }
+            return true;
+        }
+
+        if (entryIndex < 0) {
+            return false;
+        }
+
+        CompoundTag entry = itemsTag.getCompound(entryIndex);
+        if (!entry.getCompound(TAG_STACK).equals(stack.copyWithCount(1).save(provider))) {
+            return false;
+        }
+        entry.putInt(TAG_COUNT, stack.getCount());
+        return true;
+    }
+
     @Override
     protected void onContentsChanged(int slot) {
         if (onChangedCallback != null) {
-            onChangedCallback.run();
+            onChangedCallback.accept(slot);
         }
         
         if (slot == moldSlot && onMoldSlotChanged != null) {

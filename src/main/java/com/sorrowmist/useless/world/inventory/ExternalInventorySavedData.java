@@ -110,6 +110,28 @@ public final class ExternalInventorySavedData extends SavedData {
         setDirty();
     }
 
+    /**
+     * 尝试把单个槽位的变化增量写入当前快照。
+     * <p>
+     * 仅当物品栏实现具备增量写入能力且快照已初始化时生效；返回 {@code false} 时调用方
+     * 需要改用 {@link #saveFrom(ItemStackHandler, HolderLookup.Provider)} 完整保存。
+     *
+     * @param source     物品栏来源
+     * @param slot       发生变化的槽位索引
+     * @param registries 注册表访问器
+     * @return {@code true} 表示快照已更新；{@code false} 表示无法增量更新
+     */
+    public boolean patchSlot(ItemStackHandler source, int slot, HolderLookup.Provider registries) {
+        if (!initialized || !(source instanceof ExternalInventorySlotPatcher patcher)) {
+            return false;
+        }
+        if (!patcher.patchSerializedSlot(inventory, slot, registries)) {
+            return false;
+        }
+        setDirty();
+        return true;
+    }
+
     // ---------------------------------------------------------------- 通用载荷
 
     /** 写入一段原始 NBT（调用方保证它已经是完整的一份，内部会再拷一次避免外部改动）。 */

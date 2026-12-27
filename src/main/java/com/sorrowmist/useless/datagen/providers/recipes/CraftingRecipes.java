@@ -832,7 +832,7 @@ public class CraftingRecipes extends RecipeProvider {
     /**
      * 造化垂青之杖：在 AE2 压印器中制作。
      *
-     * <p>中层为五阶无用锭，上层为时运 3 的下界合金镐，下层为抢夺 3 与精准采集的下界合金斧。
+     * <p>中层为五阶无用锭，上层为时运 3 的下界合金镐，下层为附有精准采集的下界合金斧。
      * 采用 {@link InscriberProcessType#PRESS} 模式，三个槽位的材料都会被消耗；
      * 附魔要求由 {@link EnchantedItemIngredient} 承载，只校验物品种类与各附魔的最低等级，
      * 不要求工具耐久或其它组件完全一致。</p>
@@ -846,16 +846,15 @@ public class CraftingRecipes extends RecipeProvider {
         pickaxeEnchantments.set(enchantments.getOrThrow(Enchantments.FORTUNE), 3);
         fortunePickaxe.set(DataComponents.ENCHANTMENTS, pickaxeEnchantments.toImmutable());
 
-        ItemStack lootingAxe = new ItemStack(Items.NETHERITE_AXE);
+        ItemStack silkTouchAxe = new ItemStack(Items.NETHERITE_AXE);
         ItemEnchantments.Mutable axeEnchantments = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
-        axeEnchantments.set(enchantments.getOrThrow(Enchantments.LOOTING), 3);
         axeEnchantments.set(enchantments.getOrThrow(Enchantments.SILK_TOUCH), 1);
-        lootingAxe.set(DataComponents.ENCHANTMENTS, axeEnchantments.toImmutable());
+        silkTouchAxe.set(DataComponents.ENCHANTMENTS, axeEnchantments.toImmutable());
 
         InscriberRecipeBuilder.inscribe(Ingredient.of(ModItems.USELESS_INGOT_TIER_5.get()),
                                         ModItems.ENDLESS_BEAF_ITEM.get(), 1)
                                .setTop(EnchantedItemIngredient.of(fortunePickaxe))
-                               .setBottom(EnchantedItemIngredient.of(lootingAxe))
+                               .setBottom(EnchantedItemIngredient.of(silkTouchAxe))
                                .setMode(InscriberProcessType.PRESS)
                                .save(consumer, UselessMod.id("inscriber/endless_beaf_item"));
     }

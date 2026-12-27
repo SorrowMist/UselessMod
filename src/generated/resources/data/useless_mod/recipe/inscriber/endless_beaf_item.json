@@ -7,7 +7,6 @@
         "components": {
           "minecraft:enchantments": {
             "levels": {
-              "minecraft:looting": 3,
               "minecraft:silk_touch": 1
             }
           }

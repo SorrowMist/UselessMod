@@ -265,7 +265,9 @@ public final class FurnaceOutputPort {
                 continue;
             }
             int inserted = (int) Math.min(remaining, space);
-            slotStack.grow(inserted);
+            ItemStack updated = slotStack.copy();
+            updated.grow(inserted);
+            itemHandler.setStackInSlot(slot, updated);
             remaining -= inserted;
         }
         for (int slot = slotsStart; slot < slotsEnd && remaining > 0L; slot++) {
@@ -317,7 +319,9 @@ public final class FurnaceOutputPort {
             if (ItemStack.isSameItemSameComponents(slotStack, stack)) {
                 int space = itemHandler.getSlotLimit(i) - slotStack.getCount();
                 int toAdd = Math.min(space, remainingCount);
-                slotStack.grow(toAdd);
+                ItemStack updated = slotStack.copy();
+                updated.grow(toAdd);
+                itemHandler.setStackInSlot(i, updated);
                 remainingCount -= toAdd;
             }
         }

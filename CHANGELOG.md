@@ -5,13 +5,25 @@
 
 ## [Unreleased]
 
+## [2.5.0.2]
+
 ### Added / 新增
-- 万象合金炉新增 Roost Ultimate 鸡舍生产配方兼容：资源鸡作为可重复使用的模具，每次消耗一份符合配方要求的饲料，保留基础产物数量与数据组件，并新增配方转换开关。（by [@nekomiya-saku](https://github.com/nekomiya-saku) in [4326c6d6](https://github.com/SorrowMist/UselessMod/commit/4326c6d6)）
-  - Added Roost Ultimate roost production recipe compatibility to the Omniversal Alloy Furnace. Resource chickens act as reusable molds, one matching feed item is consumed per operation, base output counts and data components are preserved, and a recipe conversion toggle is included.
+- 万象合金炉新增 Roost Ultimate 鸡舍生产配方兼容：资源鸡作为可重复使用的模具，每次消耗一份符合配方要求的饲料，保留基础产物数量与数据组件，并新增配方转换开关；能耗按配方要求的最低饲料阶级计费，T1 饲料为 2000 FE，每升一阶翻倍，生产周期沿用原鸡舍配方时间。（by [@nekomiya-saku](https://github.com/nekomiya-saku) in [4326c6d6](https://github.com/SorrowMist/UselessMod/commit/4326c6d6)、[04597b54](https://github.com/SorrowMist/UselessMod/commit/04597b54)）
+  - Added Roost Ultimate roost production recipe compatibility to the Omniversal Alloy Furnace. Resource chickens act as reusable molds, one matching feed item is consumed per operation, base output counts and data components are preserved, and a recipe conversion toggle is included. Energy cost is charged according to the lowest feed tier required by the recipe, starting at 2,000 FE for tier 1 and doubling per tier, and the production cycle follows the original roost recipe's duration.
+- 新增万象合金炉的数据清除配方：在工作台中将万象合金炉无序合成，可清除机器数据并还原为出厂状态；内部物品、流体、能量与阶级升级会一并清除（[#69](https://github.com/SorrowMist/UselessMod/issues/69)）。（by [@C-H716](https://github.com/C-H716) in [05dfadf6](https://github.com/SorrowMist/UselessMod/commit/05dfadf6)）
+  - Added a data-clearing recipe for the Omniversal Alloy Furnace: combine one furnace shapelessly in a crafting table to clear its data and restore it to factory state; stored items, fluids, energy and tier upgrades are removed ([#69](https://github.com/SorrowMist/UselessMod/issues/69)).
 
 ### Fixed / 修复
 - 修复 AE2 Lightning Tech 与 NeoECOAE 在降频时快速派发任务可能卡单的问题：按降频后的可用容量接收整批任务，避免派发数量被重复降频。（by [@Yang120231](https://github.com/Yang120231) in [9c6bd33d](https://github.com/SorrowMist/UselessMod/commit/9c6bd33d)）
   - Fixed rapid dispatch jobs getting stuck in AE2 Lightning Tech and NeoECOAE when throttling was active. They now accept the full batch according to the throttled available capacity, avoiding a second reduction of the dispatch amount.
+- 修复万象合金炉从输出槽大量取物时服务端明显卡顿的问题（[#68](https://github.com/SorrowMist/UselessMod/issues/68)）。（by [@C-H716](https://github.com/C-H716) in [2e896416](https://github.com/SorrowMist/UselessMod/commit/2e896416)）
+  - Fixed severe server lag when extracting large amounts of items from the Omniversal Alloy Furnace output slots ([#68](https://github.com/SorrowMist/UselessMod/issues/68)).
+- 修复万象合金炉将产物合并进已有输出槽后，界面与自动输出未及时刷新的问题（[#68](https://github.com/SorrowMist/UselessMod/issues/68)）。（by [@C-H716](https://github.com/C-H716) in [18a299d4](https://github.com/SorrowMist/UselessMod/commit/18a299d4)）
+  - Fixed the Omniversal Alloy Furnace not refreshing its UI and auto-output promptly after produced items merged into an existing output slot ([#68](https://github.com/SorrowMist/UselessMod/issues/68)).
+- 修复空万象合金炉掉落时仍保留能量数据、导致同类机器无法堆叠合并的问题（[#69](https://github.com/SorrowMist/UselessMod/issues/69)）。（by [@C-H716](https://github.com/C-H716) in [05dfadf6](https://github.com/SorrowMist/UselessMod/commit/05dfadf6)）
+  - Fixed empty Omniversal Alloy Furnaces still dropping with stored energy data, which prevented identical machines from stacking ([#69](https://github.com/SorrowMist/UselessMod/issues/69)).
+- 修复造化垂青之杖配方仍要求抢夺附魔的问题：下层现在只需附有精准采集的下界合金斧。（by [@C-H716](https://github.com/C-H716) in [cd67a8c2](https://github.com/SorrowMist/UselessMod/commit/cd67a8c2)）
+  - Fixed the Creation Staff recipe still requiring Looting; the bottom slot now only needs a Netherite Axe enchanted with Silk Touch.
 
 ## [2.5.0.1]
 
